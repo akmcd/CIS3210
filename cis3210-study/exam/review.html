@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261207a">
+  <link rel="stylesheet" href="assets/style.css?v=20261207b">
 </head>
 <body data-page="review">
   <header id="site-header"></header>
@@ -32,8 +32,8 @@
       <article class="article" id="list"></article>
     </div>
   </main>
-  <script src="assets/common.js?v=20261207a"></script>
-  <script src="data/review.js?v=20261207a"></script>
+  <script src="assets/common.js?v=20261207b"></script>
+  <script src="data/review.js?v=20261207b"></script>
   <script>
   (function () {
     const S = window.Study;
@@ -51,10 +51,11 @@
     const slug = d => d.toLowerCase().replace(/\s+/g, '-');
 
     document.getElementById('toc').innerHTML = groups.map(g =>
-      '<li><a href="#' + slug(g.date) + '">' + S.esc(g.date) + ': ' + S.esc(g.lecture) + '</a></li>').join('');
+      '<li><a href="#' + slug(g.date) + '">' + S.esc(g.date) + ': ' + S.esc(g.lecture) + (g.items[0].quizDate ? ' (' + S.esc(g.items[0].quizDate.replace('October', 'Oct').replace('November', 'Nov')) + ')' : '') + '</a></li>').join('');
 
     document.getElementById('list').innerHTML = groups.map(g =>
-      '<section id="' + slug(g.date) + '"><h2>' + S.esc(g.date) + ': ' + S.esc(g.lecture) + '</h2>' +
+      '<section id="' + slug(g.date) + '"><h2>' + S.esc(g.date) + ': ' + S.esc(g.lecture) + (g.items[0].quizDate ? ' <span class="muted">(' + S.esc(g.items[0].quizDate) + ')</span>' : '') + '</h2>' +
+      '<p><a href="quiz.html?topic=quiz:' + g.items[0].quiz + '">Take ' + S.esc(g.date) + ' as a quiz</a></p>' +
       (g.placeholders === g.items.length ? '<p class="choices-note placeholder-note">Placeholder quiz: these questions were written for practice from the slides until the real ' + S.esc(g.date) + ' questions are added.</p>' :
         g.placeholders ? '<p class="choices-note placeholder-note">Only some of this quiz was recorded. Questions marked as placeholders were written for practice from the slides.</p>' : '') +
       (g.note ? '<p class="choices-note">Questions and answer choices as recalled from the quiz. In the quiz version, any choices added or finished for practice are listed after you answer.</p>' : '') +

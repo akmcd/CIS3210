@@ -364,7 +364,7 @@
 
     /* ---------------- October 22 — RDT Quiz 2 ----------------
        Question wording is the prof's. Choices as recalled from the quiz; addedChoices / completedChoices as above. */
-    { id: 'r-1022-1', date: 'October 22', lecture: 'RDT Quiz 2', num: 'Q1', kind: 'scenario', choiceSource: 'recalled',
+    { id: 'r-1022-1', date: 'October 22', lecture: 'Reliable Data Transfer, part 2', num: 'Q1', kind: 'scenario', choiceSource: 'recalled',
       ctx: 'A sender sends a packet and enters a waiting state. The packet has not yet reached the receiver, and no other event occurs at the receiver.',
       q: 'Which statement about their FSMs is correct?',
       options: ['The receiver\'s unchanged state means that the sender has not completed its transition.',
@@ -383,7 +383,7 @@
       followups: [{ asked: ['sender can trigger a trans without triggering one at the receiver?', 'sorry complete its trans'],
         answer: ['Yes, the sender can **complete its transition** without causing a transition at the receiver. The sender does not need to wait for the receiver to change states.'] }] },
 
-    { id: 'r-1022-2', date: 'October 22', lecture: 'RDT Quiz 2', num: 'Q2', kind: 'scenario', choiceSource: 'recalled',
+    { id: 'r-1022-2', date: 'October 22', lecture: 'Reliable Data Transfer, part 2', num: 'Q2', kind: 'scenario', choiceSource: 'recalled',
       ctx: 'After a correct NAK for message A, an rdt2.0 sender replaces its saved packet with new message B and sends B. B arrives correctly and is acknowledged.',
       q: 'Which consequences follow?',
       options: ['B\'s ACK confirms all previous application submissions because rdt2.0 uses cumulative ACK numbers.',
@@ -402,7 +402,7 @@
       followups: [{ asked: ['Bs ack confirms all prev submissions?'],
         answer: ['No. ACK for B confirms successful reception of B, not previous messages.', 'Unlike Go-Back-N, rdt2.0 does not use cumulative ACKs.'] }] },
 
-    { id: 'r-1022-3', date: 'October 22', lecture: 'RDT Quiz 2', num: 'Q3', kind: 'scenario', choiceSource: 'recalled',
+    { id: 'r-1022-3', date: 'October 22', lecture: 'Reliable Data Transfer, part 2', num: 'Q3', kind: 'scenario', choiceSource: 'recalled',
       ctx: 'An rdt2.1 receiver delivers data D from packet 0 and sends an ACK that becomes corrupted. The sender incorrectly retransmits D with sequence number 1 and a valid checksum.',
       q: 'Which consequences follow?',
       options: ['The receiver accepts the relabelled copy because it now expects sequence number 1.',
@@ -419,7 +419,7 @@
         'Instead the sender labels the retransmission 1. It arrives with a valid checksum, and 1 is exactly what the receiver expects, so the receiver accepts it, delivers D a second time, and sends ACK(1). Exactly-once delivery is broken.',
         'Sequence numbers distinguish new packets from retransmissions only when the sender follows the protocol. Neither the checksum nor the data contents can rescue it.'] },
 
-    { id: 'r-1022-4', date: 'October 22', lecture: 'RDT Quiz 2', num: 'Q4', kind: 'concept', choiceSource: 'recalled', completedChoices: [2], addedChoices: [3],
+    { id: 'r-1022-4', date: 'October 22', lecture: 'Reliable Data Transfer, part 2', num: 'Q4', kind: 'concept', choiceSource: 'recalled', completedChoices: [2], addedChoices: [3],
       ctx: 'In rdt2.1, the sender waits for an ACK before sending a new packet. Assume old packet copies do not reappear after later exchanges.',
       q: 'Why are sequence numbers 0 and 1 sufficient?',
       options: ['Alternating numbers prevents confusion if old copies remain in the channel indefinitely.',
@@ -440,7 +440,7 @@
           '2. A duplicate packet with the previous sequence number, which should be discarded.',
           'Therefore, one sequence-number bit is sufficient under the question\'s assumptions.'] }] },
 
-    { id: 'r-1022-5', date: 'October 22', lecture: 'RDT Quiz 2', num: 'Q5', kind: 'scenario', choiceSource: 'recalled',
+    { id: 'r-1022-5', date: 'October 22', lecture: 'Reliable Data Transfer, part 2', num: 'Q5', kind: 'scenario', choiceSource: 'recalled',
       ctx: 'An rdt2.2 receiver sends an ACK for new data and repeats its previous ACK when expected data is unusable.',
       q: 'If the ACK number is removed but no NAK is introduced, which distinction is lost at the sender?',
       options: ['The number of bit errors in the first attempt versus the number in the retransmission.',
@@ -458,6 +458,11 @@
         'Without ACK numbers, both acknowledgments look identical. Without NAKs, the sender has no reliable way to distinguish those two situations.'] }
   ];
 
-  window.REVIEW_BANK = R.map(r => Object.assign({ topic: 'review', src: r.date + ' (' + r.lecture + '), ' + r.num }, r));
+  /* In-class quiz numbers (19 in the course; 1-3 weren't recorded, 11-19 are in the Final exam section). */
+  const QUIZ_NUM = { 'September 29': 4, 'October 1': 5, 'October 6': 6, 'October 8': 7, 'October 15': 8, 'October 20': 9, 'October 22': 10 };
+  window.REVIEW_BANK = R.map(r => {
+    const n = QUIZ_NUM[r.date];
+    return Object.assign({ topic: 'review', quiz: n, quizDate: r.date, src: 'Quiz ' + n + ', ' + r.date + ' (' + r.lecture + '), ' + r.num }, r);
+  });
   window.QUIZ_BANK = (window.QUIZ_BANK || []).concat(window.REVIEW_BANK);
 })();

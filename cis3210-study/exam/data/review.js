@@ -762,6 +762,11 @@
         "The probes go to an unlikely UDP port, so when one reaches the server, the server replies **port unreachable**, and traceroute stops."] }
   ];
 
-  window.REVIEW_BANK = R.map(r => Object.assign({ topic: 'review', src: r.date + ' (' + r.lecture + '), ' + r.num }, r));
+  /* In-class quiz numbers come from the date field ('Quiz 12'); dates known so far. */
+  const QUIZ_DATE = { 12: 'October 29', 13: 'November 3', 14: 'November 5', 16: 'November 12' };
+  window.REVIEW_BANK = R.map(r => {
+    const n = parseInt(String(r.date).replace(/\D+/g, ''), 10);
+    return Object.assign({ topic: 'review', quiz: n, quizDate: QUIZ_DATE[n] || '', src: r.date + (QUIZ_DATE[n] ? ', ' + QUIZ_DATE[n] : '') + ' (' + r.lecture + '), ' + r.num }, r);
+  });
   window.QUIZ_BANK = (window.QUIZ_BANK || []).concat(window.REVIEW_BANK);
 })();

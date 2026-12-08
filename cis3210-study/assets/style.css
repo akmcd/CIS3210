@@ -589,3 +589,5 @@ section > .choices-note { margin: -4px 0 14px; max-width: 70ch; }
 .section-switch a:hover { color: var(--ink); }
 .section-switch a[aria-current='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .placeholder-note { border-left: 3px solid var(--warn, #b8860b); padding-left: 10px; }
+.topic-picker li.sub .t-name { font-weight: 400; padding-left: 18px; }
+.quiz-no { display: inline-block; min-width: 4.6em; font-weight: 700; }

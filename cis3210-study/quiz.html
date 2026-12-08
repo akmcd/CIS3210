@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261207a">
+  <link rel="stylesheet" href="assets/style.css?v=20261207b">
 </head>
 <body data-page="quiz">
   <header id="site-header"></header>
@@ -59,9 +59,9 @@
     </div>
   </main>
 
-  <script src="assets/common.js?v=20261207a"></script>
-  <script src="data/bank.js?v=20261207a"></script>
-  <script src="data/review.js?v=20261207a"></script>
+  <script src="assets/common.js?v=20261207b"></script>
+  <script src="data/bank.js?v=20261207b"></script>
+  <script src="data/review.js?v=20261207b"></script>
   <script>
   (function () {
     const S = window.Study;
@@ -73,14 +73,40 @@
 
     function bestMap() { return S.store.get('quizBest', {}); }
 
+    /* One entry per numbered in-class quiz, in file order. Topic key: 'quiz:N'. */
+    const QUIZZES = [];
+    (window.REVIEW_BANK || []).forEach(q => {
+      if (!q.quiz) return;
+      let g = QUIZZES.find(x => x.n === q.quiz);
+      if (!g) { g = { n: q.quiz, lecture: q.lecture, date: q.quizDate }; QUIZZES.push(g); }
+    });
+    const isQuizKey = t => /^quiz:\d+$/.test(t);
+    function topicLabel(t) {
+      if (t === 'mixed') return 'Mixed quiz';
+      if (isQuizKey(t)) { const g = QUIZZES.find(x => 'quiz:' + x.n === t); return 'In-class Quiz ' + g.n + ': ' + g.lecture; }
+      return S.TOPICS[t];
+    }
+    function poolFor(t) {
+      if (t === 'mixed') return BANK;
+      if (isQuizKey(t)) return BANK.filter(q => 'quiz:' + q.quiz === t);
+      return BANK.filter(q => q.topic === t);
+    }
+
     function buildPicker() {
       const best = bestMap();
       const rows = S.TOPIC_ORDER.map(t => {
         const n = BANK.filter(q => q.topic === t).length;
         const b = best[t];
-        return '<li><button type="button" data-topic="' + t + '"><span class="t-name">' + S.esc(S.TOPICS[t]) + '</span>' +
+        let row = '<li><button type="button" data-topic="' + t + '"><span class="t-name">' + S.esc(t === 'review' ? 'In-class questions: all quizzes' : S.TOPICS[t]) + '</span>' +
           '<span class="t-count">' + n + ' questions</span>' +
           '<span class="t-best">' + (b ? 'Best ' + b.pct + '%' : 'Not tried') + '</span></button></li>';
+        if (t === 'review') row += QUIZZES.map(g => {
+          const k = 'quiz:' + g.n, bq = best[k];
+          return '<li class="sub"><button type="button" data-topic="' + k + '"><span class="t-name"><span class="quiz-no">Quiz ' + g.n + '</span>' + S.esc(g.lecture) + (g.date ? ' <span class="muted">(' + S.esc(g.date) + ')</span>' : '') + '</span>' +
+            '<span class="t-count">' + poolFor(k).length + ' questions</span>' +
+            '<span class="t-best">' + (bq ? 'Best ' + bq.pct + '%' : 'Not tried') + '</span></button></li>';
+        }).join('');
+        return row;
       });
       const bm = best.mixed;
       rows.push('<li><button type="button" data-topic="mixed"><span class="t-name">Mixed: every topic</span>' +
@@ -94,9 +120,12 @@
       topic = t;
       if (questions) list = questions;
       else {
-        const pool = t === 'mixed' ? BANK : BANK.filter(q => q.topic === t);
-        const len = el('length').value === 'all' ? pool.length : Math.min(t === 'mixed' ? 20 : 10, pool.length);
-        list = S.shuffle(pool).slice(0, len);
+        const pool = poolFor(t);
+        if (isQuizKey(t)) list = pool.slice(); /* a single in-class quiz: every question, in quiz order */
+        else {
+          const len = el('length').value === 'all' ? pool.length : Math.min(t === 'mixed' ? 20 : 10, pool.length);
+          list = S.shuffle(pool).slice(0, len);
+        }
       }
       idx = 0; results = [];
       el('picker').hidden = true; el('results').hidden = true; el('runner').hidden = false;
@@ -110,7 +139,7 @@
       answered = false; picked = new Set();
       el('bar').style.width = (100 * idx / list.length) + '%';
       el('q-pos').textContent = 'Question ' + (idx + 1) + ' of ' + list.length;
-      el('q-topic').textContent = S.TOPICS[q.topic];
+      el('q-topic').textContent = q.quiz ? 'In-class Quiz ' + q.quiz + ', ' + q.num : S.TOPICS[q.topic];
       el('q-kind').textContent = S.KIND_LABEL[q.kind];
       el('stem').innerHTML = S.stemHTML(q);
       const multi = S.isMulti(q);
@@ -171,7 +200,7 @@
       const score = results.filter(r => r.ok).length;
       const pct = Math.round(100 * score / results.length);
       el('r-score').textContent = score + ' / ' + results.length;
-      el('r-title').textContent = (topic === 'mixed' ? 'Mixed quiz' : S.TOPICS[topic]) + ' complete';
+      el('r-title').textContent = topicLabel(topic) + ' complete';
       el('r-sub').textContent = pct + '%' + (pct >= 80 ? '. Solid. Try the practice exam next.' : '. Reread this topic, then retry the ones you missed.');
       const best = bestMap();
       if (!best[topic] || pct > best[topic].pct) { best[topic] = { score: score, total: results.length, pct: pct }; S.store.set('quizBest', best); }
@@ -210,7 +239,7 @@
     buildPicker();
     const params = new URLSearchParams(window.location.search);
     const want = params.get('topic');
-    if (want && (want === 'mixed' || S.TOPICS[want])) {
+    if (want && (want === 'mixed' || S.TOPICS[want] || (isQuizKey(want) && QUIZZES.some(g => 'quiz:' + g.n === want)))) {
       if (params.get('all')) el('length').value = 'all';
       start(want);
     }
