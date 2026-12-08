@@ -1,3 +1,6 @@
+/* Digits 0-9 only, from Inter: Atkinson Hyperlegible draws a slashed zero (Ø) that reads oddly in counts like "40". */
+@font-face { font-family: 'Digits'; src: url('fonts/digits-400.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+0030-0039; }
+@font-face { font-family: 'Digits'; src: url('fonts/digits-700.woff2') format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+0030-0039; }
 /* CIS*3210 midterm study site
    Palette: celadon paper, slate ink, cobalt actions, four accent colours used for headers and series in demos. */
 
@@ -23,7 +26,7 @@
   --chart-muted: #a3aeb8;
   --radius-s: 6px;
   --radius-m: 10px;
-  --font: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Digits', 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --measure: 70ch;
   color-scheme: light;
@@ -589,5 +592,6 @@ section > .choices-note { margin: -4px 0 14px; max-width: 70ch; }
 .section-switch a:hover { color: var(--ink); }
 .section-switch a[aria-current='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .placeholder-note { border-left: 3px solid var(--warn, #b8860b); padding-left: 10px; }
-.topic-picker li.sub .t-name { font-weight: 400; padding-left: 18px; }
 .quiz-no { display: inline-block; min-width: 4.6em; font-weight: 700; }
+.picker-h { margin: 28px 0 10px; }
+.picker-note { margin-top: -4px; }

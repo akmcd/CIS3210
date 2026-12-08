@@ -7,16 +7,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261207b">
+  <link rel="stylesheet" href="assets/style.css?v=20261207d">
 </head>
 <body data-page="quiz">
   <header id="site-header"></header>
   <main>
     <div id="picker">
       <div class="page-head">
-        <h1>Topic quizzes</h1>
-        <p>Pick a topic. You'll see whether each answer is right, and why, before moving on. Some questions are "select all that apply", like the prof's in-class questions: tick every correct choice, then check. Choices are shuffled every time.</p>
+        <h1>Quizzes</h1>
+        <p>The prof's in-class quizzes, numbered as in class. Each one runs every question in quiz order, with an explanation after each answer. For "select all that apply", tick every correct choice, then check.</p>
       </div>
+      <h2 class="picker-h">In-class quizzes</h2>
+      <ul class="topic-picker" id="quiz-list"></ul>
+
+      <h2 class="picker-h">Extra practice by topic</h2>
+      <p class="muted picker-note">Questions written for this site from the slides and textbook, not the prof's. Choices are shuffled every time.</p>
       <div class="btn-row" style="margin-bottom:18px">
         <label class="inline">Length
           <select id="length">
@@ -59,9 +64,9 @@
     </div>
   </main>
 
-  <script src="assets/common.js?v=20261207b"></script>
-  <script src="data/bank.js?v=20261207b"></script>
-  <script src="data/review.js?v=20261207b"></script>
+  <script src="assets/common.js?v=20261207d"></script>
+  <script src="data/bank.js?v=20261207d"></script>
+  <script src="data/review.js?v=20261207d"></script>
   <script>
   (function () {
     const S = window.Study;
@@ -83,6 +88,7 @@
     const isQuizKey = t => /^quiz:\d+$/.test(t);
     function topicLabel(t) {
       if (t === 'mixed') return 'Mixed quiz';
+      if (t === 'review') return 'All in-class questions';
       if (isQuizKey(t)) { const g = QUIZZES.find(x => 'quiz:' + x.n === t); return 'In-class Quiz ' + g.n + ': ' + g.lecture; }
       return S.TOPICS[t];
     }
@@ -92,28 +98,28 @@
       return BANK.filter(q => q.topic === t);
     }
 
+    function row(key, nameHTML, n, b) {
+      return '<li><button type="button" data-topic="' + key + '"><span class="t-name">' + nameHTML + '</span>' +
+        '<span class="t-count">' + n + ' questions</span>' +
+        '<span class="t-best">' + (b ? 'Best ' + b.pct + '%' : 'Not tried') + '</span></button></li>';
+    }
+
     function buildPicker() {
       const best = bestMap();
-      const rows = S.TOPIC_ORDER.map(t => {
-        const n = BANK.filter(q => q.topic === t).length;
-        const b = best[t];
-        let row = '<li><button type="button" data-topic="' + t + '"><span class="t-name">' + S.esc(t === 'review' ? 'In-class questions: all quizzes' : S.TOPICS[t]) + '</span>' +
-          '<span class="t-count">' + n + ' questions</span>' +
-          '<span class="t-best">' + (b ? 'Best ' + b.pct + '%' : 'Not tried') + '</span></button></li>';
-        if (t === 'review') row += QUIZZES.map(g => {
-          const k = 'quiz:' + g.n, bq = best[k];
-          return '<li class="sub"><button type="button" data-topic="' + k + '"><span class="t-name"><span class="quiz-no">Quiz ' + g.n + '</span>' + S.esc(g.lecture) + (g.date ? ' <span class="muted">(' + S.esc(g.date) + ')</span>' : '') + '</span>' +
-            '<span class="t-count">' + poolFor(k).length + ' questions</span>' +
-            '<span class="t-best">' + (bq ? 'Best ' + bq.pct + '%' : 'Not tried') + '</span></button></li>';
-        }).join('');
-        return row;
+      /* In-class quizzes: one row per numbered quiz, then all of them shuffled together. */
+      const quizRows = QUIZZES.map(g => {
+        const k = 'quiz:' + g.n;
+        return row(k, '<span class="quiz-no">Quiz ' + g.n + '</span>' + S.esc(g.lecture) + (g.date ? ' <span class="muted">(' + S.esc(g.date) + ')</span>' : ''), poolFor(k).length, best[k]);
       });
-      const bm = best.mixed;
-      rows.push('<li><button type="button" data-topic="mixed"><span class="t-name">Mixed: every topic</span>' +
-        '<span class="t-count">' + BANK.length + ' questions</span>' +
-        '<span class="t-best">' + (bm ? 'Best ' + bm.pct + '%' : 'Not tried') + '</span></button></li>');
-      el('topic-list').innerHTML = rows.join('');
-      el('topic-list').querySelectorAll('button').forEach(b => b.addEventListener('click', () => start(b.dataset.topic)));
+      quizRows.push(row('review', '<span class="quiz-no">All</span>Every in-class question, shuffled', BANK.filter(q => q.topic === 'review').length, best.review));
+      el('quiz-list').innerHTML = quizRows.join('');
+
+      /* Extra practice: the site's own topic questions, plus a mixed quiz over everything. */
+      const practice = S.TOPIC_ORDER.filter(t => t !== 'review').map(t => row(t, S.esc(S.TOPICS[t]), BANK.filter(q => q.topic === t).length, best[t]));
+      practice.push(row('mixed', 'Mixed: every topic and quiz', BANK.length, best.mixed));
+      el('topic-list').innerHTML = practice.join('');
+
+      el('picker').querySelectorAll('.topic-picker button').forEach(b => b.addEventListener('click', () => start(b.dataset.topic)));
     }
 
     function start(t, questions) {
