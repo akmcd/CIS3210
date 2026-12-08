@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CIS*3210 Exam Review</title>
+  <meta name="description" content="Reading notes, the prof's in-class questions, flashcards, topic quizzes and a timed practice exam for CIS*3210 Computer Networks.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261207a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='0' y='1' width='16' height='3' rx='1' fill='%23a8378a'/%3E%3Crect x='2' y='5' width='14' height='3' rx='1' fill='%230e8570'/%3E%3Crect x='4' y='9' width='12' height='3' rx='1' fill='%232546c9'/%3E%3Crect x='7' y='13' width='9' height='3' rx='1' fill='%2318212b'/%3E%3C/svg%3E">
+</head>
+<body data-page="home">
+  <header id="site-header"></header>
+  <main>
+    <section class="hero">
+      <div>
+        <h1>CIS*3210 Computer Networks: final exam review</h1>
+        <p class="when" id="when">All multiple choice. Covers everything since the midterm: pipelining, Go-Back-N and Selective Repeat, TCP, congestion, and the network layer (forwarding, IP, addressing, NAT, IPv6, routing).</p>
+        <p class="countdown" id="countdown"></p>
+        <div class="btn-row">
+          <a class="btn" href="exam.html">Take the practice exam</a>
+          <a class="btn secondary" href="review.html">Start with the in-class questions</a>
+        </div>
+      </div>
+      <figure class="hero-fig" aria-label="A sliding window over sequence numbers: 0 to 2 acknowledged, 3 to 5 sent and not yet acknowledged, 6 and 7 usable, 8 onward not usable yet"><svg viewBox="0 0 430 130" role="img" aria-hidden="true" font-family="var(--font)"><path d="M122 24 h186" stroke="var(--accent)" stroke-width="3"/><text x="122" y="16" font-size="12" fill="var(--accent)">window N = 5</text><rect x="8" y="34" width="34" height="34" rx="5" fill="var(--ok)" stroke="var(--rule)"/><text x="25" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">0</text><rect x="46" y="34" width="34" height="34" rx="5" fill="var(--ok)" stroke="var(--rule)"/><text x="63" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">1</text><rect x="84" y="34" width="34" height="34" rx="5" fill="var(--ok)" stroke="var(--rule)"/><text x="101" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">2</text><rect x="122" y="34" width="34" height="34" rx="5" fill="var(--t3)" stroke="var(--rule)"/><text x="139" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">3</text><rect x="160" y="34" width="34" height="34" rx="5" fill="var(--t3)" stroke="var(--rule)"/><text x="177" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">4</text><rect x="198" y="34" width="34" height="34" rx="5" fill="var(--t3)" stroke="var(--rule)"/><text x="215" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--paper)">5</text><rect x="236" y="34" width="34" height="34" rx="5" fill="var(--accent-soft)" stroke="var(--rule)"/><text x="253" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)">6</text><rect x="274" y="34" width="34" height="34" rx="5" fill="var(--accent-soft)" stroke="var(--rule)"/><text x="291" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)">7</text><rect x="312" y="34" width="34" height="34" rx="5" fill="var(--paper-2)" stroke="var(--rule)"/><text x="329" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)">8</text><rect x="350" y="34" width="34" height="34" rx="5" fill="var(--paper-2)" stroke="var(--rule)"/><text x="367" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)">9</text><rect x="388" y="34" width="34" height="34" rx="5" fill="var(--paper-2)" stroke="var(--rule)"/><text x="405" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)">10</text><text x="8" y="92" font-size="12" fill="var(--ink-2)">send_base = 3</text><text x="236" y="92" font-size="12" fill="var(--ink-2)">nextseqnum = 6</text><rect x="8" y="104" width="12" height="10" fill="var(--ok)"/><text x="24" y="113" font-size="11" fill="var(--ink-2)">ACKed</text><rect x="80" y="104" width="12" height="10" fill="var(--t3)"/><text x="96" y="113" font-size="11" fill="var(--ink-2)">in flight</text><rect x="160" y="104" width="12" height="10" fill="var(--accent-soft)"/><text x="176" y="113" font-size="11" fill="var(--ink-2)">usable</text><rect x="234" y="104" width="12" height="10" fill="var(--paper-2)" stroke="var(--rule)"/><text x="250" y="113" font-size="11" fill="var(--ink-2)">not usable yet</text></svg><figcaption class="lanes-caption">Every protocol on this exam is a variation on this picture: what gets ACKed, how the window slides, and what gets resent.</figcaption></figure>
+    </section>
+
+    <div class="home-grid">
+      <section aria-labelledby="study-h">
+        <h2 id="study-h" style="margin-top:0">Study</h2>
+        <ul class="study-list">
+          <li><a href="read.html"><span class="name">Read</span><span class="desc">Nine sections from the slides and Kurose &amp; Ross, with seven step-through demos and a cheat sheet.</span><span class="stat">9 sections</span></a></li>
+          <li><a href="review.html"><span class="name">In-class questions</span><span class="desc">The prof's in-class quizzes since the midterm (Quizzes 11 to 19), each with a worked answer to open once you've tried it.</span><span class="stat" id="stat-review"></span></a></li>
+          <li><a href="knowledge.html"><span class="name">Textbook checks</span><span class="desc">Practice that follows the Kurose &amp; Ross Knowledge Checks for each section, answers checked against the 9th edition, plus extra practice.</span><span class="stat" id="stat-kc"></span></a></li>
+          <li><a href="flashcards.html"><span class="name">Flashcards</span><span class="desc">Definitions, formulas, header fields and protocol rules.</span><span class="stat" id="stat-cards"></span></a></li>
+          <li><a href="quiz.html"><span class="name">Topic quizzes</span><span class="desc">Multiple choice by topic, including "select all that apply", with an explanation after every answer.</span><span class="stat" id="stat-quiz"></span></a></li>
+          <li><a href="exam.html"><span class="name">Practice exam</span><span class="desc">50 questions, timed, scored by topic and by question type.</span><span class="stat" id="stat-exam"></span></a></li>
+        </ul>
+      </section>
+
+      <aside aria-labelledby="facts-h">
+        <h2 id="facts-h" style="margin-top:0">About the exam</h2>
+        <dl class="facts">
+          <dt>Format</dt>
+          <dd>All multiple choice. The prof's in-class questions are the best preview: short protocol scenarios and "which actions are correct?"</dd>
+          <dt>Date and length</dt>
+          <dd id="date-fact">Check the course page.</dd>
+          <dt>Lectures</dt>
+          <dd>Reliable Data Transfer (pipelining, Go-Back-N, Selective Repeat), TCP (connections, segments, sequence and ACK numbers, timeout, retransmission, flow control), congestion, and the network layer (forwarding, IPv4, fragmentation, addressing, NAT, IPv6, routing protocols). The reading notes, flashcards and topic quizzes currently cover rdt3.0 through TCP flow control; the in-class questions go further.</dd>
+          <dt>Textbook</dt>
+          <dd>Kurose and Ross, <em>Computer Networking: A Top-Down Approach</em>, 9th ed.: 3.4 (from rdt3.0 on) and 3.5.1–3.5.5. Pre-midterm material is in the <a href="../index.html">Midterm</a> section.</dd>
+          <dt>Instructor</dt>
+          <dd>Sajid Marhon, Fall 2026.</dd>
+        </dl>
+      </aside>
+    </div>
+  </main>
+
+  <script src="assets/common.js?v=20261207a"></script>
+  <script src="data/flashcards.js?v=20261207a"></script>
+  <script src="data/bank.js?v=20261207a"></script>
+  <script src="data/review.js?v=20261207a"></script>
+  <script src="data/kc-ref.js?v=20261207a"></script>
+  <script>
+    (function () {
+      const S = window.Study;
+      const d = S.daysUntilExam();
+      const cd = document.getElementById('countdown');
+      if (d === null) cd.textContent = '';
+      else if (d > 1) cd.innerHTML = '<strong>' + d + '</strong> days to go.';
+      else if (d === 1) cd.innerHTML = '<strong>Tomorrow.</strong> Skim the cheat sheet and sleep.';
+      else if (d === 0) cd.innerHTML = '<strong>Today.</strong> Good luck.';
+      else cd.textContent = 'The exam date has passed.';
+      if (S.EXAM_DATE) {
+        document.getElementById('date-fact').textContent = S.EXAM_DATE.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '.';
+      }
+
+      document.getElementById('stat-kc').textContent = Object.keys(S.store.get('kcRefProgress', {})).length + ' of ' + window.KC_REF.SECTIONS.length + ' completed';
+      const known = S.store.get('cardsKnown', []);
+      document.getElementById('stat-cards').textContent = known.length + ' of ' + window.FLASHCARDS.length + ' known';
+
+      const rdone = S.store.get('reviewDone', []);
+      document.getElementById('stat-review').textContent = rdone.length + ' of ' + window.REVIEW_BANK.length + ' done';
+
+      const best = S.store.get('quizBest', {});
+      const done = S.TOPIC_ORDER.filter(t => best[t]).length;
+      document.getElementById('stat-quiz').textContent = done + ' of ' + S.TOPIC_ORDER.length + ' topics tried';
+
+      const attempts = S.store.get('examAttempts', []);
+      document.getElementById('stat-exam').textContent = attempts.length
+        ? 'Best ' + Math.max.apply(null, attempts.map(a => Math.round(100 * a.score / a.total))) + '%'
+        : 'Not taken yet';
+    })();
+  </script>
+</body>
+</html>

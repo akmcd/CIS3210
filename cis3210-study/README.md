@@ -1,6 +1,11 @@
-# CIS*3210 midterm study site
+# CIS*3210 study site
 
-A static study site for CIS*3210 Computer Networks (Fall 2026, Sajid Marhon), covering Week 0 through Reliable Data Transfer (October 20). No build step, no dependencies.
+A static study site for CIS*3210 Computer Networks (Fall 2026, Sajid Marhon), in two sections with a **Midterm | Final exam** switch in every page's header:
+
+- **Midterm** (this folder): Week 0 through Reliable Data Transfer (October 20). Described below.
+- **Final exam** (`exam/`): everything since the midterm, including the in-class Quizzes 11–19. See `exam/README.md`.
+
+No build step, no dependencies.
 
 - **Read** (`read.html`): eleven topics from the slides and Kurose & Ross (Ch. 1, 2.1–2.4, 2.6, 3.1–3.4), a cheat sheet, and nine step-through demos (encapsulation, DNS resolution, HTTP RTT counting, head-of-line blocking, demultiplexing, the UDP checksum, rdt3.0, utilization, Go-Back-N vs Selective Repeat).
 - **In-class questions** (`review.html`): the prof's 36 questions from September 29 to October 22 (including RDT Quiz 2), each with a worked answer hidden until you open it, and a done checklist.

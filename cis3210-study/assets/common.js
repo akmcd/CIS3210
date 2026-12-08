@@ -7,6 +7,10 @@
   const EXAM_DATE = null;
   const EXAM_NAME = 'Midterm';
 
+  /* Which half of the site this is, and where the other half lives (same page names in both). */
+  const SECTION = 'midterm';
+  const OTHER_BASE = 'exam/';
+
   const TOPICS = {
     intro: 'Foundations and layering',
     internet: 'Internetworking and Internet structure',
@@ -140,6 +144,18 @@
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
+  /* Midterm | Final exam toggle. Keeps you on the same page (Quizzes stays Quizzes) when switching. */
+  function sectionSwitch() {
+    const file = (window.location.pathname.split('/').pop() || 'index.html').replace(/#.*$/, '') || 'index.html';
+    const here = file + window.location.hash;
+    const there = OTHER_BASE + file;
+    const mid = SECTION === 'midterm' ? here : there;
+    const fin = SECTION === 'exam' ? here : there;
+    return '<div class="section-switch" role="group" aria-label="Section">' +
+      '<a href="' + esc(mid) + '"' + (SECTION === 'midterm' ? ' aria-current="true"' : '') + '>Midterm</a>' +
+      '<a href="' + esc(fin) + '"' + (SECTION === 'exam' ? ' aria-current="true"' : '') + '>Final exam</a></div>';
+  }
+
   function buildHeader() {
     const host = document.getElementById('site-header');
     if (!host) return;
@@ -147,7 +163,8 @@
     const links = PAGES.map(p => '<a href="' + p[0] + '"' + (p[2] === page ? ' aria-current="page"' : '') + '>' + p[1] + '</a>').join('');
     host.className = 'site-header';
     host.innerHTML = '<div class="inner">' +
-      '<a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>CIS*3210 ' + esc(EXAM_NAME) + '</a>' +
+      '<a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>CIS*3210</a>' +
+      sectionSwitch() +
       '<nav class="site-nav" aria-label="Main">' + links + '</nav>' +
       '<button class="theme-toggle" type="button"></button></div>';
     const btn = host.querySelector('.theme-toggle');
