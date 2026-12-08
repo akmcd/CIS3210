@@ -7,14 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261207d">
+  <link rel="stylesheet" href="assets/style.css?v=20261208a">
 </head>
 <body data-page="read">
   <header id="site-header"></header>
   <main>
     <div class="page-head">
       <h1>Read</h1>
-      <p>Everything since the midterm, from the slides, with the textbook filling the gaps. Each section names its sources. The blue-edged boxes are demos you can step through.</p>
+      <p>Everything since the midterm, from Reliable Data Transfer through the link layer, from the slides, with the textbook filling the gaps. Each section names its sources. The blue-edged boxes are demos you can step through.</p>
       <div class="btn-row notes-bar">
         <button class="btn quiet" type="button" id="collapse-all">Collapse all subsections</button>
         <button class="btn quiet" type="button" id="expand-all">Expand all</button>
@@ -34,6 +34,17 @@
           <li><a href="#tcprtt">7. RTT and timeout</a></li>
           <li><a href="#tcprdt">8. TCP retransmission</a></li>
           <li><a href="#flow">9. Flow control</a></li>
+          <li><a href="#tcpmgmt">10. Open and close</a></li>
+          <li><a href="#cong">11. Congestion control</a></li>
+          <li><a href="#netlayer">12. Network layer</a></li>
+          <li><a href="#ipv4">13. IPv4 datagram</a></li>
+          <li><a href="#addr">14. Addressing, DHCP</a></li>
+          <li><a href="#fwd">15. Forwarding tables</a></li>
+          <li><a href="#frag">16. Fragmentation</a></li>
+          <li><a href="#nat">17. NAT</a></li>
+          <li><a href="#ipv6">18. IPv6</a></li>
+          <li><a href="#routing">19. Routing</a></li>
+          <li><a href="#link">20. Link layer</a></li>
           <li><a href="#cheat">Cheat sheet</a></li>
         </ol>
       </nav>
@@ -449,6 +460,611 @@
 <div class="demo" data-demo="rwnd"></div>
 </section>
 
+<!-- ================= 10 ================= -->
+<section id="tcpmgmt">
+<h2>10. TCP connection management</h2>
+<p class="source">TCP slides (connection management) · Kurose &amp; Ross 3.5.6</p>
+<p class="lead">Opening takes three segments and closing takes four. SYN and FIN each use up one sequence number even though they carry no data.</p>
+<ul class="notes">
+<li>Why a handshake:
+  <ul>
+  <li>Both sides agree to talk, and agree on parameters such as their starting sequence numbers.</li>
+  <li>Each side ends up in state <strong>ESTAB</strong> with its own variables: seq #s in both directions, receive-buffer sizes.</li>
+  <li>The handshake costs <strong>1 RTT</strong> before data can flow, and weaknesses in it are what SYN-flood attacks exploit.</li>
+  </ul></li>
+<li>Three-way handshake:
+  <ul>
+  <li><strong>SYN</strong> (client → server): SYN = 1, no data, Seq = x, where x is the client's random <strong>ISN</strong> (initial sequence number).</li>
+  <li><strong>SYN-ACK</strong> (server → client): SYN = 1, Seq = y (the server's own ISN), ACK = <strong>x + 1</strong>. The server allocates its buffers.</li>
+  <li><strong>ACK</strong> (client → server): SYN = 0, Seq = x + 1, ACK = <strong>y + 1</strong>. It may already carry data.</li>
+  <li class="formula">SYN and FIN each count as 1 byte of sequence space → the other side ACKs ISN + 1</li>
+  <li>Example: client ISN 4000, server ISN 9000 → SYN-ACK (Seq 9000, ACK 4001), then ACK (Seq 4001, ACK 9001).</li>
+  </ul></li>
+<li>States to recognize:
+  <ul>
+  <li>Client: SYNSENT → ESTAB. Server: LISTEN → SYN RCVD → ESTAB.</li>
+  <li>Receiving the SYN-ACK tells the client the server is live; receiving the ACK tells the server the client is live.</li>
+  </ul></li>
+<li>TCP Fast Open (TFO):
+  <ul>
+  <li>A normal handshake gives the client a <strong>cookie</strong>. Next time, the client sends cookie + data in its first SYN (using the options field).</li>
+  <li>If the server accepts the cookie, one RTT is saved. The server may reject it.</li>
+  </ul></li>
+<li>Closing (four steps):
+  <ul>
+  <li>Client sends <strong>FIN</strong> → server ACKs → server sends its own <strong>FIN</strong> → client ACKs. Then both free their buffers.</li>
+  <li>Both sides send a FIN because each direction of a full-duplex connection is closed separately.</li>
+  <li>The side that closed first waits in <strong>TIME-WAIT</strong> after its final ACK, in case that ACK is lost and the FIN is resent.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 11 ================= -->
+<section id="cong">
+<h2>11. Congestion and TCP congestion control</h2>
+<p class="source">TCP slides (principles of congestion control, AIMD, slow start) · Kurose &amp; Ross 3.6–3.7</p>
+<p class="lead">Flow control protects one receiver. Congestion control protects the network shared by every sender.</p>
+<ul class="notes">
+<li>What congestion is:
+  <ul>
+  <li>Too many sources sending too much, too fast, for the <strong>network</strong> to handle.</li>
+  <li>Signs: <strong>long delays</strong> (queueing in router buffers) and <strong>packet loss</strong> (router buffers overflowing).</li>
+  <li><strong>Congestion control</strong>: many senders, too fast for the network. <strong>Flow control</strong>: one sender, too fast for one receiver.</li>
+  <li>A large rwnd says nothing about routers: receivers can all be fine while a shared link is overloaded.</li>
+  </ul></li>
+<li>Scenario 1: one router, infinite buffers, two flows, link rate R:
+  <ul>
+  <li>Each flow's throughput tops out at <strong>R/2</strong>, however hard it sends.</li>
+  <li>As the sending rate approaches R/2, delay grows without limit.</li>
+  <li>No packets are lost (the buffer never fills), yet congestion is severe. Loss isn't the only cost.</li>
+  </ul></li>
+<li>Scenario 2: one router, finite buffers, retransmissions:
+  <ul>
+  <li>λ<sub>in</sub> = original data; λ′<sub>in</sub> = original plus retransmissions (the <strong>offered load</strong>).</li>
+  <li>Ideal (send only when there's buffer room): no loss, throughput = sending rate, up to R/2.</li>
+  <li>Retransmit only real losses: at offered load R/2, useful throughput is only R/3 (1/3 of what's sent is retransmissions).</li>
+  <li>Premature timeouts add <strong>unneeded duplicates</strong>, wasting even more capacity.</li>
+  </ul></li>
+<li>Scenario 3: multi-hop paths, finite buffers:
+  <ul>
+  <li>A packet dropped at a downstream router wastes all the upstream capacity used to carry it there.</li>
+  <li>At high load, throughput can fall toward zero: <strong>congestion collapse</strong>.</li>
+  </ul></li>
+<li>Costs of congestion, summarized:
+  <ul>
+  <li>Delay rises as the arrival rate nears capacity.</li>
+  <li>Loss and retransmission reduce useful throughput; unneeded duplicates reduce it further.</li>
+  <li>Upstream work is wasted on packets lost downstream.</li>
+  <li>Throughput can never exceed link capacity, whatever the buffer size.</li>
+  </ul></li>
+<li>Two approaches:
+  <ul>
+  <li><strong>End-to-end</strong>: no explicit feedback from the network. Hosts <em>infer</em> congestion from loss (timeouts, duplicate ACKs) or rising delay. TCP works this way.</li>
+  <li><strong>Network-assisted</strong>: routers send explicit feedback, from a single congestion bit to a stated maximum rate (e.g. ATM ABR). The C/E header bits are TCP's version (ECN).</li>
+  <li>Rising RTT suggests congestion but doesn't prove it. Delay-based control is still an inference.</li>
+  </ul></li>
+<li>TCP's congestion window:
+  <ul>
+  <li><strong>cwnd</strong>: a sender-side limit, adjusted to the congestion it observes.</li>
+  <li class="formula">LastByteSent − LastByteAcked ≤ min(cwnd, rwnd)</li>
+  <li class="formula">rate ≈ cwnd / RTT bytes per second</li>
+  </ul></li>
+<li>AIMD (additive increase, multiplicative decrease):
+  <ul>
+  <li><strong>Additive increase</strong>: +1 MSS every RTT until loss.</li>
+  <li><strong>Multiplicative decrease</strong>: halve the rate on loss detected by 3 duplicate ACKs (TCP Reno); drop to 1 MSS on a timeout (TCP Tahoe).</li>
+  <li>The result is a sawtooth: TCP keeps probing for spare bandwidth.</li>
+  </ul></li>
+<li>Slow start and ssthresh:
+  <ul>
+  <li>Start with cwnd = 1 MSS and <strong>double every RTT</strong> (cwnd grows by 1 MSS per ACK).</li>
+  <li><strong>ssthresh</strong>: on a loss, ssthresh = half of cwnd just before the loss.</li>
+  <li>Once cwnd reaches ssthresh, switch to linear growth (<strong>congestion avoidance</strong>).</li>
+  <li>Example: cwnd 1, 2, 4, 8, 16, 32 → timeout at 32 → ssthresh = 16, cwnd = 1 → slow start again → at 16, grow linearly.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 12 ================= -->
+<section id="netlayer">
+<h2>12. The network layer: forwarding, routing and routers</h2>
+<p class="source">Network Layer slides · Kurose &amp; Ross 4.1–4.2</p>
+<p class="lead">Routing decides the path. Forwarding moves each packet using the table that routing installed. Packets only ever follow the installed table.</p>
+<ul class="notes">
+<li>What the network layer does:
+  <ul>
+  <li>Moves segments host to host: the sender wraps them in <strong>datagrams</strong>, the receiver hands them up to TCP or UDP.</li>
+  <li>It runs in every host and router. Routers read the header of every datagram passing through.</li>
+  </ul></li>
+<li>Forwarding vs. routing:
+  <ul>
+  <li><strong>Forwarding</strong>: moving a packet from an input link to the right output link. Local, <strong>data plane</strong>, nanoseconds, usually hardware. It can also drop or copy packets.</li>
+  <li><strong>Routing</strong>: computing end-to-end paths with routing algorithms. Network-wide, <strong>control plane</strong>, seconds, software.</li>
+  <li>Analogy: forwarding = picking the exit at one interchange; routing = planning the whole trip.</li>
+  <li>Routing produces <strong>forwarding table</strong> entries. A computed route does nothing until it's <strong>installed</strong> in the table.</li>
+  </ul></li>
+<li>Two ways to run the control plane:
+  <ul>
+  <li><strong>Per-router</strong> (traditional): every router runs the routing algorithm and exchanges routing messages with the others.</li>
+  <li><strong>SDN</strong> (software-defined networking): a remote controller computes the tables and installs them; routers only forward.</li>
+  </ul></li>
+<li>Service model:
+  <ul>
+  <li>Possible services: guaranteed delivery, bounded delay, in-order delivery, minimum bandwidth, security.</li>
+  <li>IP gives <strong>best effort</strong>: no guarantees of delivery, timing, order or bandwidth.</li>
+  </ul></li>
+<li>Inside a router:
+  <ul>
+  <li><strong>Input ports</strong>: receive bits and frames, look up the output port in the forwarding table (<strong>match plus action</strong>), queue if needed.</li>
+  <li><strong>Destination-based forwarding</strong> uses only the destination IP; <strong>generalized forwarding</strong> can use any header fields.</li>
+  <li><strong>Switching fabric</strong>: moves packets from inputs to outputs (via memory, a bus, or an interconnection network). Ideally N times the line rate for N inputs.</li>
+  <li><strong>Output ports</strong>: buffer packets when they arrive faster than the link can send, then schedule them.</li>
+  <li>The <strong>routing processor</strong> runs the control plane (milliseconds, software).</li>
+  </ul></li>
+<li>Longest prefix matching:
+  <ul>
+  <li>When several table entries match a destination, use the one with the <strong>longest</strong> matching prefix.</li>
+  <li>Slide table: 11001000 00010111 00010*** → 0 · 11001000 00010111 00011000 → 1 · 11001000 00010111 00011*** → 2 · otherwise → 3.</li>
+  <li>…00010110 10100001 matches only the first entry → interface <strong>0</strong>.</li>
+  <li>…00011000 10101010 matches entry 1 (24 bits) and entry 2 (21 bits) → longest wins → interface <strong>1</strong>.</li>
+  </ul></li>
+<li>Queueing:
+  <ul>
+  <li><strong>Input queueing</strong>: when the fabric is slower than the inputs combined. <strong>HOL (head-of-line) blocking</strong>: a packet stuck at the front holds up the ones behind it, even if their outputs are free.</li>
+  <li><strong>Output queueing</strong>: when packets arrive from the fabric faster than the link sends. Packets are lost when buffers run out.</li>
+  <li>Drop policy: <strong>tail drop</strong> (drop the arriving packet) or drop by priority. Routers can also <strong>mark</strong> packets to signal congestion.</li>
+  </ul></li>
+<li>Scheduling (which queued packet goes next):
+  <ul>
+  <li><strong>FCFS / FIFO</strong>: in order of arrival.</li>
+  <li><strong>Priority</strong>: always serve the highest-priority non-empty queue (FCFS within a class). Low delay for important traffic; low priority can <strong>starve</strong>. Usually non-preemptive.</li>
+  <li><strong>Round robin</strong>: take turns, one packet per class. Fair, no starvation, but ignores differing needs.</li>
+  <li><strong>WFQ (weighted fair queueing)</strong>: round robin with weights; class i gets a share wᵢ / Σwⱼ, a minimum-bandwidth guarantee.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 13 ================= -->
+<section id="ipv4">
+<h2>13. The IPv4 datagram</h2>
+<p class="source">IP: The Internet Protocol slides · Kurose &amp; Ross 4.3.1</p>
+<p class="lead">Know the length fields' units cold: header length counts 4-byte words, total length counts bytes, fragment offset counts 8-byte units.</p>
+<ul class="notes">
+<li>Header fields (20 bytes with no options):
+  <ul>
+  <li><strong>Version</strong> (4 bits): 4.</li>
+  <li><strong>Header length (HLEN)</strong> (4 bits): in 32-bit words. 5 = 20 bytes, no options.</li>
+  <li><strong>Type of service</strong> (8 bits): diffserv (bits 0–5) and ECN (bits 6–7). Seldom used.</li>
+  <li><strong>Total length</strong> (16 bits): bytes in the whole datagram, header <em>and</em> data.</li>
+  <li><strong>Identification</strong> (16 bits), <strong>flags</strong> (3 bits), <strong>fragment offset</strong> (13 bits, × 8 bytes): for fragmentation.</li>
+  <li><strong>TTL</strong> (8 bits): decremented by each router; at 0 the datagram is discarded and an error goes back to the source.</li>
+  <li><strong>Upper-layer protocol</strong> (8 bits): what the payload is, e.g. TCP or UDP.</li>
+  <li><strong>Header checksum</strong> (16 bits): over the header only, recomputed at each router (TTL changes).</li>
+  <li><strong>Source and destination addresses</strong> (32 bits each): the original sender and ultimate destination. Intermediate routers never appear.</li>
+  <li><strong>Options</strong> (rare) plus padding to a multiple of 32 bits.</li>
+  </ul></li>
+<li>Calculations:
+  <ul>
+  <li class="formula">header bytes = HLEN × 4 · payload = total length − header bytes</li>
+  <li>Example: HLEN = 7, total length = 148 → header 28 bytes (8 of options) → payload 120 bytes, starting at byte 28.</li>
+  <li>A parser that assumes 20 bytes would start at byte 20 and read 8 bytes of options as payload (128 bytes).</li>
+  <li>TCP + IP overhead with no options: 20 + 20 = 40 bytes per datagram, plus application overhead.</li>
+  </ul></li>
+<li>Related protocols:
+  <ul>
+  <li><strong>ICMP</strong>: error reporting and router signalling, carried inside IP (covered in section 19).</li>
+  <li>Path selection lives in routing protocols (OSPF, BGP) or an SDN controller.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 14 ================= -->
+<section id="addr">
+<h2>14. IP addressing, subnets and DHCP</h2>
+<p class="source">IP: The Internet Protocol slides · Kurose &amp; Ross 4.3.2–4.3.3</p>
+<p class="lead">An address belongs to an interface, not a host. The prefix says which subnet; the suffix says which interface in it.</p>
+<ul class="notes">
+<li>Addresses and interfaces:
+  <ul>
+  <li><strong>IP address</strong>: a 32-bit identifier for a host or router <strong>interface</strong> (the connection between a device and a link).</li>
+  <li>Routers have several interfaces, so several addresses. Hosts usually have one or two (wired, Wi-Fi).</li>
+  <li>Dotted decimal: 223.1.1.1 = 11011111 00000001 00000001 00000001.</li>
+  </ul></li>
+<li>Subnets:
+  <ul>
+  <li><strong>Subnet</strong>: interfaces that can reach each other <em>without passing through a router</em>.</li>
+  <li>Recipe: detach every interface from its router or host; each isolated island is a subnet.</li>
+  <li>Every subnet needs its own prefix, including the link between two routers.</li>
+  <li><strong>Subnet mask</strong> 255.255.255.0 = the high 24 bits are the subnet part (/24).</li>
+  <li>Both ends of a router-to-router link must share a prefix: 223.1.9.2/24 and 223.1.8.1/24 don't; change one to an unused 223.1.9.x.</li>
+  <li>Two separate LANs given the <em>same</em> prefix break: hosts treat the other LAN's addresses as local, so they never hand those packets to the router.</li>
+  </ul></li>
+<li>Prefix and suffix:
+  <ul>
+  <li><strong>Prefix</strong>: identifies the network/subnet. <strong>Suffix</strong>: identifies the interface within it.</li>
+  <li>Addresses must be unique within a subnet. Public prefixes need <strong>global</strong> coordination; suffixes are assigned <strong>locally</strong>.</li>
+  <li>So 223.1.1.2/24 and 223.1.2.2/24 can both use suffix 2: the prefixes differ.</li>
+  <li>IP doesn't require a router to use the same suffix on all its interfaces (though admins often do).</li>
+  </ul></li>
+<li>CIDR (classless interdomain routing):
+  <ul>
+  <li>Format <strong>a.b.c.d/x</strong>: x = number of bits in the subnet part. Any length, not just /8, /16, /24 (that was the old classful scheme).</li>
+  <li>200.23.16.0/23 → the first 23 bits are the subnet, the last 9 the host part.</li>
+  </ul></li>
+<li>Getting addresses:
+  <ul>
+  <li>A network gets its prefix as a slice of its ISP's block. ISP 200.23.16.0/20 → eight /23s: 200.23.16.0, .18.0, .20.0 … .30.0.</li>
+  <li>ISPs get blocks from <strong>ICANN</strong>, via 5 regional registries. ICANN handed out the last IPv4 blocks in 2011.</li>
+  <li>A host gets its address by manual config or <strong>DHCP</strong>.</li>
+  </ul></li>
+<li>Route aggregation:
+  <ul>
+  <li>An ISP advertises one prefix for all its customers: "send me anything beginning 200.23.16.0/20".</li>
+  <li>If Organization 1 (200.23.18.0/23) moves to another ISP, that ISP advertises the more specific /23. Longest prefix match sends traffic to the right place.</li>
+  </ul></li>
+<li>DHCP (Dynamic Host Configuration Protocol):
+  <ul>
+  <li>Plug-and-play: a host gets an address when it joins, as a <strong>lease</strong> it can renew. Addresses are reused after release or expiry.</li>
+  <li>Four steps: <strong>Discover</strong> (broadcast, src 0.0.0.0:68 → 255.255.255.255:67) → <strong>Offer</strong> (address, mask, lease time) → <strong>Request</strong> → <strong>ACK</strong>.</li>
+  <li>Discover and Offer can be skipped if the client reuses an address it remembers.</li>
+  <li>DHCP also supplies the <strong>first-hop router</strong> (gateway), <strong>DNS server</strong> and <strong>mask</strong>.</li>
+  <li>Runs over UDP in IP in Ethernet; the request is an Ethernet broadcast (FF:FF:FF:FF:FF:FF).</li>
+  <li>An address must match the subnet the client is attached to: spare addresses in another LAN's pool can't be used.</li>
+  <li>Moving to a new subnet means a new address, which breaks existing TCP connections.</li>
+  </ul></li>
+<li>Special addresses (never assigned to hosts):
+  <ul>
+  <li><strong>Network address</strong>: host part all 0s (128.211.0.16/28). Never a destination.</li>
+  <li><strong>Directed broadcast</strong>: host part all 1s, e.g. 223.1.1.255 for 223.1.1.0/24. Delivered to every host on that network.</li>
+  <li><strong>Limited broadcast</strong>: 255.255.255.255, the local network only (used at startup).</li>
+  <li><strong>This computer</strong>: 0.0.0.0, used before a host knows its address.</li>
+  <li><strong>Loopback</strong>: 127.0.0.1, traffic goes down to IP and back up without leaving the machine.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 15 ================= -->
+<section id="fwd">
+<h2>15. Forwarding tables, next hops and generalized forwarding</h2>
+<p class="source">Forwarding slides · Kurose &amp; Ross 4.4</p>
+<p class="lead">A next hop is always an address on a network the router is directly attached to. A firewall is just a forwarding rule whose action is drop.</p>
+<ul class="notes">
+<li>Destination-based forwarding tables:
+  <ul>
+  <li>Each entry: <strong>destination prefix</strong> (with mask) → <strong>next hop</strong>, or <strong>direct</strong> if the router is attached to that network.</li>
+  <li>One entry can cover many networks (route aggregation).</li>
+  <li>The next hop must be on a shared network: R2 reaches R1 over 40.0.0.0/8, so it sends out its 40.0.0.8 interface to R1's 40.0.0.7, never to R1's 30.0.0.7.</li>
+  </ul></li>
+<li>The slide example:
+  <ul>
+  <li>Networks 30.0.0.0/8 · 40.0.0.0/8 · 128.1.0.0/16 · 192.4.10.0/24, joined in a line by R1, R2, R3.</li>
+  <li>R1: 30.0.0.7 and 40.0.0.7 · R2: 40.0.0.8 and 128.1.0.8 · R3: 128.1.0.9 and 192.4.10.9.</li>
+  <li class="table-li"><div class="table-wrap"><table>
+  <thead><tr><th>Destination</th><th>R2's next hop</th><th>R3's next hop</th></tr></thead>
+  <tbody>
+  <tr><td>30.0.0.0/8</td><td>40.0.0.7 (R1)</td><td>128.1.0.8 (R2)</td></tr>
+  <tr><td>40.0.0.0/8</td><td>direct</td><td>128.1.0.8 (R2)</td></tr>
+  <tr><td>128.1.0.0/16</td><td>direct</td><td>direct</td></tr>
+  <tr><td>192.4.10.0/24</td><td>128.1.0.9 (R3)</td><td>direct</td></tr>
+  </tbody></table></div></li>
+  </ul></li>
+<li>Renumbering an interface:
+  <ul>
+  <li>If R2 changes 128.1.0.8 → 128.1.0.27 (same /16), it's still on 128.1.0.0/16 and can still deliver to hosts there directly.</li>
+  <li>But R3's static entries naming 128.1.0.8 now point at an address nobody owns. They must be updated by hand.</li>
+  </ul></li>
+<li>Generalized forwarding (match plus action):
+  <ul>
+  <li>A <strong>flow table</strong> entry has a <strong>match</strong> (patterns on link-, network- and transport-layer header fields, with wildcards *), an <strong>action</strong>, a <strong>priority</strong> (to break ties between overlapping matches) and <strong>counters</strong> (bytes, packets).</li>
+  <li>Actions: <strong>forward</strong> to port(s), <strong>drop</strong>, <strong>modify</strong> header fields, or <strong>send to the controller</strong>.</li>
+  <li>OpenFlow can match: ingress port, source/dest MAC, Ethernet type, VLAN ID and priority, source/dest IP, IP protocol, ToS, TCP/UDP source and dest port.</li>
+  <li>Each packet is matched on its own headers, independently. The payload isn't examined.</li>
+  </ul></li>
+<li>One abstraction, many devices:
+  <ul>
+  <li><strong>Router</strong>: match longest destination IP prefix → forward out a link.</li>
+  <li><strong>Switch</strong>: match destination MAC → forward or flood.</li>
+  <li><strong>Firewall</strong>: match IP addresses and TCP/UDP ports → permit or deny.</li>
+  <li><strong>NAT</strong>: match IP address and port → rewrite them.</li>
+  </ul></li>
+<li>Firewall reasoning (Quiz 18 style):
+  <ul>
+  <li>Rule "drop TCP dest port 22": an SSH request (dest 22) is dropped before the server sees it, so there's no reply.</li>
+  <li>Changing the source port doesn't help; the destination is still 22.</li>
+  <li>A separate packet with dest port 49160 doesn't match, so it passes, whatever its payload. Its getting through proves nothing about the server.</li>
+  </ul></li>
+<li>Orchestration:
+  <ul>
+  <li>An SDN controller can set tables on several switches so traffic follows a chosen path (e.g. h5/h6 → h3/h4 via s3 → s1 → s2).</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 16 ================= -->
+<section id="frag">
+<h2>16. Fragmentation and reassembly</h2>
+<p class="source">Fragmentation and Assembly slides · Kurose &amp; Ross 4.3.1</p>
+<p class="lead">IPv4 routers split datagrams that don't fit the next link. Only the final destination puts them back together.</p>
+<ul class="notes">
+<li>MTU:
+  <ul>
+  <li><strong>MTU</strong> (maximum transmission unit): the most data a link's frame can carry. Ethernet: 1500 bytes. No exceptions.</li>
+  <li>A router joining networks with different MTUs may get a datagram too big for the next one (e.g. 1500 in, MTU 1000 out).</li>
+  </ul></li>
+<li>IPv4 fragmentation (done by routers):
+  <ul>
+  <li>The router splits the datagram into <strong>fragments</strong>, each a normal datagram with its own header (source and destination copied).</li>
+  <li>Data per fragment = MTU − header, rounded down to a multiple of 8.</li>
+  <li><strong>Identification</strong>: the same in every fragment of one datagram.</li>
+  <li><strong>Fragment offset</strong>: where this fragment's data starts in the original, in <strong>8-byte units</strong>.</li>
+  <li><strong>MF (more fragments) flag</strong>: 1 on every fragment except the last.</li>
+  </ul></li>
+<li>The slide example (4000-byte datagram, MTU 1500):
+  <ul>
+  <li>Data = 4000 − 20 = 3980 bytes. Max per fragment = 1500 − 20 = 1480.</li>
+  <li>Fragments: 1480, 1480, 1020 data bytes → total lengths <strong>1500, 1500, 1040</strong>.</li>
+  <li>Offsets: 0, 1480/8 = <strong>185</strong>, 2960/8 = <strong>370</strong>. Flags: 1, 1, 0. All with ID = x.</li>
+  </ul></li>
+<li>Don't Fragment (DF):
+  <ul>
+  <li>If DF is set and the datagram is too big, the router drops it and sends an ICMP error reporting the next link's <strong>MTU</strong>.</li>
+  <li>Quiz 18: 1400-byte datagram, MTU 1300. X (fragmentable): 1380 data → 1280 + 100 → last fragment total length <strong>120</strong>. Y (DF): dropped, MTU reported <strong>1300</strong>.</li>
+  </ul></li>
+<li>Reassembly:
+  <ul>
+  <li>Only the <strong>ultimate destination</strong> reassembles. Routers forward fragments like any other datagram.</li>
+  <li>It groups fragments by <strong>identification + source address</strong> and places data by offset. Out-of-order arrival is fine.</li>
+  <li>The last fragment (MF = 0) tells it where the data ends; it's done when there are no gaps.</li>
+  <li>Why at the destination: routers keep no fragment state, and fragments can take different routes (a router on one route might never see the others).</li>
+  <li>IP doesn't retransmit: a lost fragment means the whole datagram is discarded.</li>
+  </ul></li>
+<li>Counting transmissions (Quiz 18 style):
+  <ul>
+  <li>Path H1 — R — H2, with the small MTU on R–H2. H1 → H2: 1 whole datagram, then R splits it into 2 → <strong>3</strong> link crossings, split at R.</li>
+  <li>H2 → H1: H2's own link is small, so H2 splits first; R forwards both fragments without reassembling → 2 + 2 = <strong>4</strong>, split at H2.</li>
+  </ul></li>
+<li>IPv6 is different:
+  <ul>
+  <li>Only the <strong>source</strong> fragments. A router with a too-big IPv6 datagram drops it and sends an error back.</li>
+  <li>Fragment info lives in a <strong>fragment extension header</strong>, not the base header.</li>
+  <li><strong>Path MTU discovery</strong>: the smallest MTU on the path. The source tries a size, shrinks it after each error, and so learns the path MTU.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 17 ================= -->
+<section id="nat">
+<h2>17. NAT</h2>
+<p class="source">NAT slides · Kurose &amp; Ross 4.3.4</p>
+<p class="lead">Many private hosts share one public address. The NAT rewrites the source on the way out, and the destination on the way back.</p>
+<ul class="notes">
+<li>Why NAT:
+  <ul>
+  <li>Every device needs an address, IPv4 space ran out, and ISPs can't give every home a block.</li>
+  <li>All devices behind the NAT share <strong>one public address</strong>; outgoing datagrams differ only in source port.</li>
+  <li>Inside: <strong>private</strong> addresses, usable only locally: <strong>10/8, 172.16/12, 192.168/16</strong>.</li>
+  </ul></li>
+<li>Advantages:
+  <ul>
+  <li>One address from the ISP for every device.</li>
+  <li>Change internal addresses, or change ISP, without telling the outside world.</li>
+  <li>Inside devices aren't directly addressable from outside.</li>
+  </ul></li>
+<li>How it works:
+  <ul>
+  <li><strong>Outgoing</strong>: replace (source IP, source port) with (NAT IP, new port), and record the pair in the <strong>NAT translation table</strong>.</li>
+  <li><strong>Incoming</strong>: look up (NAT IP, port) in the destination fields and replace them with the stored (private IP, port).</li>
+  <li>Example: 10.0.0.1:3345 → 128.119.40.186:80 leaves as 138.76.29.7:5001. The reply comes to 138.76.29.7:5001 and is rewritten to 10.0.0.1:3345.</li>
+  <li>The server only ever sees the public pair. If mappings are recycled, the same public pair can stand for a different private host later.</li>
+  </ul></li>
+<li>What NAT can't fix:
+  <ul>
+  <li>Private addresses must still be unique <em>within one private network</em>. Two hosts at 192.168.1.10 on one merged subnet conflict, whatever ports the NAT assigns.</li>
+  <li>The same private address in two separate networks behind separate NATs is fine.</li>
+  </ul></li>
+<li>Controversy:
+  <ul>
+  <li>Routers "should" only go up to layer 3, but NAT rewrites port numbers.</li>
+  <li>The shortage "should" be solved by IPv6, and NAT breaks the end-to-end argument.</li>
+  <li><strong>NAT traversal</strong>: an outside client can't start a connection to a server behind the NAT without extra setup.</li>
+  <li>Still everywhere: homes, institutions, 4G/5G networks.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 18 ================= -->
+<section id="ipv6">
+<h2>18. IPv6 and tunneling</h2>
+<p class="source">IPv6 slides · Kurose &amp; Ross 4.3.5</p>
+<p class="lead">Bigger addresses, a fixed 40-byte header, and less work for routers: no checksum, no fragmentation, no options.</p>
+<ul class="notes">
+<li>Motivation:
+  <ul>
+  <li><strong>128-bit</strong> addresses (vs. 32). Written like 2001:db8::10.</li>
+  <li>A simpler <strong>fixed 40-byte</strong> base header for faster processing.</li>
+  <li>A <strong>flow label</strong> to identify related packets.</li>
+  </ul></li>
+<li>Header fields:
+  <ul>
+  <li><strong>Version</strong> (4 bits) = 6 · <strong>Traffic class</strong> (8 bits), like IPv4's service type · <strong>Flow label</strong> (20 bits), loosely defined and now less important.</li>
+  <li><strong>Payload length</strong> (16 bits): bytes <em>after</em> the 40-byte header only (IPv4's total length includes the header).</li>
+  <li><strong>Next header</strong> (8 bits): what follows, an extension header or the payload (e.g. TCP).</li>
+  <li><strong>Hop limit</strong>: IPv4's TTL under a new name.</li>
+  <li>Source and destination: 128 bits each.</li>
+  </ul></li>
+<li>Removed compared with IPv4:
+  <ul>
+  <li><strong>No checksum</strong>: speeds up routers.</li>
+  <li><strong>No fragmentation at routers</strong>: too big → drop and send an error; only the source fragments.</li>
+  <li><strong>No options</strong> in the base header: they move to extension headers via next header.</li>
+  </ul></li>
+<li>Transition and tunneling:
+  <ul>
+  <li>Routers can't all be upgraded at once (no "flag day").</li>
+  <li><strong>Tunneling</strong>: carry the whole IPv6 datagram as the payload of an IPv4 datagram across IPv4 routers ("packet within a packet").</li>
+  <li>Slide example: A → B (IPv6) → C, D (IPv4) → E → F. Between B and E, the outer IPv4 header says src B, dest E; the inner IPv6 datagram still says src A, dest F.</li>
+  <li>E removes the IPv4 header and forwards the original IPv6 datagram.</li>
+  <li>Tunneling is also used heavily in 4G/5G.</li>
+  </ul></li>
+<li>Adoption:
+  <ul>
+  <li>About 40% of Google's clients used IPv6 (2023); deployment has taken 25+ years.</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 19 ================= -->
+<section id="routing">
+<h2>19. Routing algorithms and protocols</h2>
+<p class="source">Routing Protocols (Network Layer: Control Plane) slides · Kurose &amp; Ross 5.1–5.4, 5.6</p>
+<p class="lead">Link state: everyone has the full map and runs Dijkstra. Distance vector: everyone only talks to neighbours and runs Bellman-Ford.</p>
+<ul class="notes">
+<li>The graph model:
+  <ul>
+  <li>G = (N, E): routers are nodes, links are edges. <strong>c(a,b)</strong> = cost of the direct link (∞ if not neighbours).</li>
+  <li>Costs are set by the operator: all 1, or based on bandwidth or congestion.</li>
+  <li>Goal: least-cost paths, which become forwarding table entries.</li>
+  </ul></li>
+<li>Classifying algorithms:
+  <ul>
+  <li><strong>Global</strong>: every router knows the full topology and all costs → <strong>link state</strong>.</li>
+  <li><strong>Decentralized</strong>: routers know only their own link costs and exchange estimates with neighbours, iteratively → <strong>distance vector</strong>.</li>
+  <li><strong>Dynamic</strong>: routes change quickly, periodically or when costs change. <strong>Static</strong>: routes change slowly.</li>
+  <li>A change can ripple to distant routers in distance vector without anyone gaining the global map.</li>
+  </ul></li>
+<li>Dijkstra's link-state algorithm:
+  <ul>
+  <li>All nodes have the same map, via link-state broadcast. Each computes least-cost paths from itself to everyone.</li>
+  <li>Notation: <strong>D(v)</strong> = current cost estimate from the source to v · <strong>p(v)</strong> = predecessor on that path · <strong>N′</strong> = nodes whose least cost is final.</li>
+  <li>Start: N′ = {u}; D(v) = c(u,v) for neighbours, ∞ otherwise.</li>
+  <li>Loop: pick w not in N′ with the smallest D(w); add it to N′.</li>
+  <li class="formula">for each neighbour v of w not in N′: D(v) = min( D(v), D(w) + c(w,v) )</li>
+  <li>Change p(v) to w only if the value goes down. A common mistake is to forget D(w): min(D(v), c(w,v)) is wrong.</li>
+  <li>After k iterations, k least-cost paths are known. Ties can be broken arbitrarily.</li>
+  <li>Complexity: O(n²) comparisons (O(n log n) possible); messages O(n²).</li>
+  </ul></li>
+<li>The slide example (source u):
+  <ul>
+  <li class="table-li"><div class="table-wrap"><table>
+  <thead><tr><th>Step</th><th>N′</th><th>v</th><th>w</th><th>x</th><th>y</th><th>z</th></tr></thead>
+  <tbody>
+  <tr><td>0</td><td>u</td><td>2,u</td><td>5,u</td><td>1,u</td><td>∞</td><td>∞</td></tr>
+  <tr><td>1</td><td>ux</td><td>2,u</td><td>4,x</td><td></td><td>2,x</td><td>∞</td></tr>
+  <tr><td>2</td><td>uxy</td><td>2,u</td><td>3,y</td><td></td><td></td><td>4,y</td></tr>
+  <tr><td>3</td><td>uxyv</td><td></td><td>3,y</td><td></td><td></td><td>4,y</td></tr>
+  <tr><td>4</td><td>uxyvw</td><td></td><td></td><td></td><td></td><td>4,y</td></tr>
+  <tr><td>5</td><td>uxyvwz</td><td></td><td></td><td></td><td></td><td></td></tr>
+  </tbody></table></div></li>
+  <li>Links: u–v 2, u–x 1, u–w 5, v–x 2, v–w 3, x–w 3, x–y 1, w–y 1, w–z 5, y–z 2.</li>
+  <li>Forwarding table at u: v via (u,v); x, y, w, z all via (u,x). Trace predecessors back to find the first hop.</li>
+  </ul></li>
+<li>Bellman-Ford and distance vector:
+  <ul>
+  <li class="formula">Dx(y) = min over neighbours v of { c(x,v) + Dv(y) }</li>
+  <li>The neighbour that gives the minimum is the <strong>next hop</strong>.</li>
+  <li>Example: Du(z) = min{2 + 5, 1 + 3, 5 + 3} = 4, via x.</li>
+  <li>If u's least-cost path goes through v, then d_u(z) = c(u,v) + d_v(z): v is exactly c(u,v) closer to z.</li>
+  <li>Each node sends its distance vector to its neighbours from time to time; on receiving one, it recomputes with Bellman-Ford.</li>
+  <li><strong>Iterative, asynchronous</strong>: triggered by a local cost change or a neighbour's message. <strong>Distributed, self-stopping</strong>: a node notifies neighbours only when its vector changes.</li>
+  <li>Estimates converge to the true least costs.</li>
+  </ul></li>
+<li>Loops and the data plane:
+  <ul>
+  <li>If B's route to X fails and B now points at A while A still points at B, packets bounce between them until TTL runs out.</li>
+  <li>The loop ends for a packet only when A <strong>installs</strong> a new entry (e.g. via C) before the packet's next lookup. Computing it isn't enough.</li>
+  </ul></li>
+<li>Scaling: autonomous systems:
+  <ul>
+  <li>The Internet is too big for one flat routing domain, so routers are grouped into <strong>autonomous systems (ASes)</strong>.</li>
+  <li><strong>Intra-AS</strong> routing: within one AS; all its routers run the same protocol.</li>
+  <li><strong>Inter-AS</strong> routing: between ASes, done by <strong>gateway routers</strong> at the edge.</li>
+  <li>Forwarding tables are filled by both: intra-AS for internal destinations, intra + inter for external ones.</li>
+  </ul></li>
+<li>Intra-AS protocols:
+  <ul>
+  <li><strong>RIP</strong>: distance vector, vectors exchanged every 30 s, no longer widely used.</li>
+  <li><strong>EIGRP</strong>: distance-vector based, formerly Cisco-only.</li>
+  <li><strong>OSPF</strong> (Open Shortest Path First): link state. Routers flood link-state advertisements directly over IP to the whole AS, then run Dijkstra. Messages are authenticated. IS-IS is essentially the same.</li>
+  <li><strong>Hierarchical OSPF</strong>: local areas plus a backbone; floods stay inside an area; area border routers summarize.</li>
+  </ul></li>
+<li>BGP (Border Gateway Protocol):
+  <ul>
+  <li>The inter-AS protocol, "the glue that holds the Internet together".</li>
+  <li><strong>eBGP</strong>: learn reachability from neighbouring ASes. <strong>iBGP</strong>: spread it to routers inside the AS.</li>
+  <li>A <strong>path-vector</strong> protocol: peers exchange routes over semi-permanent TCP connections.</li>
+  <li>Route = <strong>prefix + attributes</strong>: <strong>AS-PATH</strong> (ASes the advertisement passed through) and <strong>NEXT-HOP</strong> (the router at the start of that path).</li>
+  <li>Advertising "AS3, X" is a promise to forward traffic toward X.</li>
+  <li><strong>Policy-based</strong>: import policy accepts or rejects paths; policy also decides what to advertise. Not just least cost.</li>
+  <li>Inside the AS, OSPF tells each router which interface reaches the gateway, and so which interface reaches X.</li>
+  </ul></li>
+<li>ICMP and traceroute:
+  <ul>
+  <li><strong>ICMP</strong> (Internet Control Message Protocol): network-level errors and signals, carried <em>inside</em> IP datagrams.</li>
+  <li>A message has a type, a code, and the first 8 bytes of the datagram that caused it.</li>
+  <li>Key types: 0/0 echo reply · 8/0 echo request (ping) · 3/x destination unreachable (3/3 = port unreachable) · <strong>11/0 TTL expired</strong> · 12/0 bad IP header.</li>
+  <li><strong>Traceroute</strong>: send UDP probes with TTL = 1, 2, 3 …, 3 probes each. The n-th router discards the probe and returns ICMP 11/0, revealing its address; the source records the RTTs.</li>
+  <li>It stops when a probe reaches the destination, which replies ICMP port unreachable (3/3).</li>
+  </ul></li>
+</ul>
+</section>
+
+<!-- ================= 20 ================= -->
+<section id="link">
+<h2>20. The link layer</h2>
+<p class="source">Link Layer slides · Kurose &amp; Ross 6.1, 6.4</p>
+<p class="lead">IP addresses get a datagram end to end. MAC addresses get a frame across one link. ARP connects the two.</p>
+<ul class="notes">
+<li>Nodes, links, frames:
+  <ul>
+  <li><strong>Node</strong>: any device running a link-layer protocol (host, router, switch, access point). <strong>Link</strong>: the channel between adjacent nodes.</li>
+  <li>A datagram travels link by link; on each link it's wrapped in a <strong>frame</strong>.</li>
+  <li>Each hop can use a different technology (Wi-Fi, Ethernet …), like different transport modes on legs of a trip.</li>
+  </ul></li>
+<li>Services:
+  <ul>
+  <li><strong>Framing</strong>: put the datagram in a frame with a header.</li>
+  <li><strong>Link access (MAC)</strong>: when a node may transmit. Trivial on point-to-point links; on shared links it solves the multiple-access problem.</li>
+  <li><strong>Flow control</strong> between adjacent nodes.</li>
+  <li><strong>Reliable delivery</strong> (optional): ACKs and retransmission on the link. Useful on error-prone wireless links; often skipped on wired ones.</li>
+  <li><strong>Error detection</strong> (e.g. CRC; bad frames are dropped) and <strong>correction</strong> (FEC). Usually in hardware, stronger than the Internet checksum.</li>
+  </ul></li>
+<li>Where it's implemented:
+  <ul>
+  <li>Mostly on the <strong>NIC</strong> (network interface controller): framing, MAC, error detection in hardware.</li>
+  <li>The driver/OS sets up addressing, handles interrupts and passes datagrams up.</li>
+  </ul></li>
+<li>MAC addresses:
+  <ul>
+  <li><strong>48 bits</strong>, e.g. 1A-2F-BB-76-09-AD, burned into the NIC (sometimes settable). Allocated via IEEE to manufacturers.</li>
+  <li>Used locally, to get a frame between interfaces on the same subnet.</li>
+  <li>Flat and portable, like a social insurance number. An IP address depends on the subnet, like a postal address.</li>
+  <li>Each interface has a MAC; a router with several interfaces has several.</li>
+  <li>An adapter passes up frames addressed to its MAC or to broadcast <strong>FF-FF-FF-FF-FF-FF</strong>, and silently drops the rest.</li>
+  </ul></li>
+<li>ARP (Address Resolution Protocol):
+  <ul>
+  <li>Maps an IP address to a MAC address <strong>on the same subnet only</strong>.</li>
+  <li>Each node keeps an <strong>ARP table</strong>: &lt;IP, MAC, TTL&gt;, entries typically forgotten after about 20 minutes.</li>
+  <li>Miss → broadcast an <strong>ARP request</strong> (dest FF-FF-FF-FF-FF-FF) with the target IP → only the owner replies with a <strong>unicast</strong> ARP reply → the sender caches it.</li>
+  <li>ARP rides directly in a link-layer frame (EtherType 0x0806), not in IP. Routers don't forward it.</li>
+  <li>IPv6 has no ARP; it uses Neighbor Discovery over ICMPv6.</li>
+  </ul></li>
+<li>Sending to another subnet:
+  <ul>
+  <li>A → B through router R. The IP datagram always says <strong>src A, dest B</strong>.</li>
+  <li>Frame 1 (A to R): MAC src = A, MAC dest = <strong>R's interface on A's subnet</strong>.</li>
+  <li>R strips the frame, looks up B, and builds frame 2: MAC src = R's other interface, MAC dest = <strong>B</strong>.</li>
+  <li>MAC addresses change at every hop; IP addresses don't. With two routers, there are three frames.</li>
+  </ul></li>
+<li>Ethernet:
+  <ul>
+  <li>Old: a shared <strong>bus</strong> where everyone could collide. Today: <strong>switched</strong>, a star around a switch, no collisions.</li>
+  <li>Frame: <strong>preamble</strong> (8 bytes: 7 × 10101010 then 10101011, to sync clocks) · <strong>dest MAC</strong> (6) · <strong>source MAC</strong> (6) · <strong>type</strong> (2; IPv4 0x0800, ARP 0x0806, IPv6 0x86DD) · <strong>data</strong> (46–1500) · <strong>CRC</strong> (4).</li>
+  <li>MTU = 1500; payloads under 46 bytes are padded. A CRC error means the frame is dropped.</li>
+  </ul></li>
+</ul>
+</section>
+
 <!-- ================= Cheat sheet ================= -->
 <section id="cheat">
 <h2>Cheat sheet</h2>
@@ -469,6 +1085,25 @@
 <tr><td>Fast retransmit</td><td>3 duplicate ACKs (4 total) → resend now</td></tr>
 <tr><td>ACK generation</td><td>in-order, none pending: delay ≤ 500 ms · one pending: cumulative now · gap: dup ACK now · fills gap: ACK now</td></tr>
 <tr><td>Flow control</td><td>rwnd = RcvBuffer − (LastByteRcvd − LastByteRead) · LastByteSent − LastByteAcked ≤ rwnd · rwnd = 0 → 1-byte probes</td></tr>
+<tr><td>Handshake</td><td>SYN (Seq x) → SYN-ACK (Seq y, ACK x+1) → ACK (Seq x+1, ACK y+1) · SYN and FIN use 1 seq # each · close: FIN, ACK, FIN, ACK</td></tr>
+<tr><td>Congestion</td><td>in flight ≤ min(cwnd, rwnd) · rate ≈ cwnd/RTT · AIMD: +1 MSS per RTT, halve on 3 dup ACKs, 1 MSS on timeout · slow start doubles per RTT until ssthresh = ½ cwnd at loss</td></tr>
+<tr><td>Forwarding vs routing</td><td>data plane, per router, ns, hardware vs control plane, network-wide, s, software · packets follow the <em>installed</em> table</td></tr>
+<tr><td>Longest prefix match</td><td>several entries match → the longest prefix wins</td></tr>
+<tr><td>Scheduling</td><td>FCFS · priority (starvation) · round robin · WFQ: share wᵢ/Σwⱼ</td></tr>
+<tr><td>IPv4 header</td><td>20 bytes, no options · HLEN × 4 bytes · total length includes header · offset × 8 bytes · TTL → 0: drop + ICMP 11</td></tr>
+<tr><td>Subnet</td><td>reachable without a router · own prefix · prefix global, suffix local · /x = subnet bits</td></tr>
+<tr><td>Special addresses</td><td>host bits 0 = network · host bits 1 = directed broadcast · 255.255.255.255 limited · 0.0.0.0 this computer · 127.0.0.1 loopback</td></tr>
+<tr><td>DHCP</td><td>Discover → Offer → Request → ACK (UDP 68 → 67, broadcast) · also gives gateway, DNS, mask · leased</td></tr>
+<tr><td>Next hop</td><td>an address on a directly attached network · "direct" for your own networks</td></tr>
+<tr><td>Match + action</td><td>match header fields · forward, drop, modify, send to controller · priority, counters</td></tr>
+<tr><td>Fragmentation</td><td>data per fragment = MTU − 20, multiple of 8 · offsets in 8s · MF = 1 except last · reassemble only at destination · DF → drop + report MTU</td></tr>
+<tr><td>NAT</td><td>out: rewrite source to (public IP, new port) · in: rewrite destination back · private 10/8, 172.16/12, 192.168/16</td></tr>
+<tr><td>IPv6</td><td>128-bit · 40-byte header · payload length excludes header · no checksum, no router fragmentation, no options · tunnel in IPv4</td></tr>
+<tr><td>Dijkstra</td><td>D(v) = min(D(v), D(w) + c(w,v)) · predecessor changes only on improvement</td></tr>
+<tr><td>Bellman-Ford</td><td>Dx(y) = minᵥ { c(x,v) + Dv(y) } · argmin = next hop</td></tr>
+<tr><td>Protocols</td><td>OSPF: link state, intra-AS · RIP/EIGRP: DV · BGP: inter-AS path vector, AS-PATH + NEXT-HOP, policy</td></tr>
+<tr><td>Traceroute</td><td>TTL 1, 2, 3 … · ICMP 11/0 from each router · stops on 3/3 port unreachable</td></tr>
+<tr><td>Link layer</td><td>MAC 48 bits, flat · ARP: IP → MAC, broadcast request, unicast reply, same subnet only · MACs change per hop, IPs don't</td></tr>
 </tbody></table></div>
 <ul class="notes">
 <li>Traps the in-class questions keep testing:
@@ -480,6 +1115,17 @@
   <li>A cumulative ACK makes earlier lost ACKs irrelevant; nothing gets resent.</li>
   <li>Silence doesn't prove loss: data lost, ACK lost and delay all look the same to the sender.</li>
   <li>Flow control protects the receiver; congestion control protects the network.</li>
+  <li>A large rwnd says nothing about routers; rising RTT suggests congestion but doesn't prove it.</li>
+  <li>Infinite buffers mean no loss, but delay grows without limit. Throughput never exceeds R.</li>
+  <li>A computed route moves no packets until it's installed in the forwarding table.</li>
+  <li>HLEN counts 4-byte words; IPv4 total length includes the header; IPv6 payload length doesn't.</li>
+  <li>Two LANs behind a router need different prefixes, and both ends of a router link need the same one.</li>
+  <li>A next hop is on a shared network; renaming that address breaks static routes that name it.</li>
+  <li>Firewall rules match header fields per packet; payload and other packets don't matter.</li>
+  <li>Routers never reassemble; a datagram split at the source stays split all the way.</li>
+  <li>A fragment's total length includes its own 20-byte header; DF reports the link MTU.</li>
+  <li>NAT ports don't fix a duplicate private address on one subnet.</li>
+  <li>In Dijkstra, add D(w) before comparing, and keep the old predecessor unless the cost drops.</li>
   </ul></li>
 </ul>
 </section>
@@ -488,8 +1134,8 @@
     </div>
   </main>
 
-  <script src="assets/common.js?v=20261207d"></script>
-  <script src="assets/demos.js?v=20261207d"></script>
+  <script src="assets/common.js?v=20261208a"></script>
+  <script src="assets/demos.js?v=20261208a"></script>
   <script>
   (function () {
     const links = Array.from(document.querySelectorAll('.toc a'));

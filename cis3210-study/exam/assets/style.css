@@ -600,3 +600,4 @@ section > .choices-note { margin: -4px 0 14px; max-width: 70ch; }
 .quiz-no { display: inline-block; min-width: 4.6em; font-weight: 700; }
 .picker-h { margin: 28px 0 10px; }
 .picker-note { margin-top: -4px; }
+.notes li.table-li { list-style: none; margin-left: -1.2em; }

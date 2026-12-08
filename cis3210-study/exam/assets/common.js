@@ -21,6 +21,17 @@
     tcprtt: 'RTT estimation and timeout',
     tcprdt: 'TCP retransmission and fast retransmit',
     flow: 'TCP flow control',
+    tcpmgmt: 'TCP connection setup and teardown',
+    cong: 'Congestion and TCP congestion control',
+    netlayer: 'Network layer: forwarding, routing, routers',
+    ipv4: 'The IPv4 datagram',
+    addr: 'IP addressing, subnets and DHCP',
+    fwd: 'Forwarding tables and generalized forwarding',
+    frag: 'Fragmentation and reassembly',
+    nat: 'NAT',
+    ipv6: 'IPv6 and tunneling',
+    routing: 'Routing algorithms and protocols',
+    link: 'The link layer',
     review: 'In-class questions'
   };
   const TOPIC_ORDER = Object.keys(TOPICS);

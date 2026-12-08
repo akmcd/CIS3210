@@ -5,7 +5,7 @@ The final-exam section of the CIS*3210 study site (Fall 2026, Sajid Marhon), cov
 Live at **https://akmcd.github.io/CIS3210/cis3210-study/exam/**. The midterm section is at https://akmcd.github.io/CIS3210/cis3210-study/.
 
 - **Read** (`read.html`): nine sections from the slides and Kurose & Ross (3.4 from rdt3.0 on, 3.5.1–3.5.5), a cheat sheet, and seven step-through demos (rdt3.0, utilization, Go-Back-N vs Selective Repeat, SR window vs sequence numbers, TCP retransmission scenarios, RTT estimation, flow control).
-- **In-class questions** (`review.html`): the prof's in-class quizzes since the midterm (Quizzes 11–14, 16, 17), each with a worked answer hidden until you open it, and a done checklist. Quiz 17 Q3–Q5 and Quizzes 18–19 are placeholders written from the slides (`placeholder: true`) until the real questions are added. Quiz 15 isn't in yet.
+- **In-class questions** (`review.html`): the prof's in-class quizzes since the midterm (Quizzes 11–14 and 16–19), each with a worked answer hidden until you open it, and a done checklist. Quiz 17 Q3–Q5 are placeholders written from the slides (`placeholder: true`) until the real questions are added. Quiz 15 isn't in yet.
 - **Textbook checks** (`knowledge.html`): Knowledge Check practice for 3.4 (pipelining onward) and 3.5, plus extra practice.
 - **Flashcards** (`flashcards.html`): 25 cards with the essential definitions, formulas and protocol rules.
 - **Quizzes** (`quiz.html`): multiple choice by topic, including "select all that apply", with an explanation after every answer.
