@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209a">
+  <link rel="stylesheet" href="assets/style.css?v=20261209b">
 </head>
 <body data-page="read">
   <header id="site-header"></header>
@@ -264,6 +264,7 @@
   <li><strong>Full-duplex</strong>: data flows both ways at once.</li>
   <li><strong>Point-to-point</strong>: one sender, one receiver. No multicast.</li>
   <li>A connection = buffers, state variables and socket endpoints at both hosts.</li>
+  <li>A connection is identified by the <strong>4-tuple</strong> (source IP, source port, dest IP, dest port). Ten clients on one server port = ten separate connections, so the server sends ten copies of the same content.</li>
   </ul></li>
 <li>Setting up:
   <ul>
@@ -856,6 +857,7 @@
   <li><strong>Incoming</strong>: look up (NAT IP, port) in the destination fields and replace them with the stored (private IP, port).</li>
   <li>Example: 10.0.0.1:3345 → 128.119.40.186:80 leaves as 138.76.29.7:5001. The reply comes to 138.76.29.7:5001 and is rewritten to 10.0.0.1:3345.</li>
   <li>The server only ever sees the public pair. If mappings are recycled, the same public pair can stand for a different private host later.</li>
+  <li>If the NAT's <strong>public IP changes</strong> (e.g. a new ISP), existing connections break, even if the NAT keeps the same port: the server still knows the old (IP, port) pair, and nothing redirects it. The private side is unaffected.</li>
   </ul></li>
 <li>What NAT can't fix:
   <ul>
@@ -905,6 +907,7 @@
   <li>Slide example: A → B (IPv6) → C, D (IPv4) → E → F. Between B and E, the outer IPv4 header says src B, dest E; the inner IPv6 datagram still says src A, dest F.</li>
   <li>E removes the IPv4 header and forwards the original IPv6 datagram.</li>
   <li>Tunneling is also used heavily in 4G/5G.</li>
+  <li>A tunnel never changes the IP version: what goes in as IPv6 comes out as IPv6. So an <strong>IPv6-only client</strong> can't talk to an <strong>IPv4-only server</strong> through a tunnel alone. Something must <strong>translate</strong> the headers (IPv6 ↔ IPv4) near the IPv4 side. (Translation isn't on the slides; it came up in Quiz 17.)</li>
   </ul></li>
 <li>Adoption:
   <ul>
@@ -1124,7 +1127,8 @@
   <li>Firewall rules match header fields per packet; payload and other packets don't matter.</li>
   <li>Routers never reassemble; a datagram split at the source stays split all the way.</li>
   <li>A fragment's total length includes its own 20-byte header; DF reports the link MTU.</li>
-  <li>NAT ports don't fix a duplicate private address on one subnet.</li>
+  <li>NAT ports don't fix a duplicate private address on one subnet, and a new public IP breaks existing connections.</li>
+  <li>A tunnel carries IPv6 across IPv4 but never converts it; IPv6-only to IPv4-only needs translation.</li>
   <li>In Dijkstra, add D(w) before comparing, and keep the old predecessor unless the cost drops.</li>
   </ul></li>
 </ul>
@@ -1134,8 +1138,8 @@
     </div>
   </main>
 
-  <script src="assets/common.js?v=20261209a"></script>
-  <script src="assets/demos.js?v=20261209a"></script>
+  <script src="assets/common.js?v=20261209b"></script>
+  <script src="assets/demos.js?v=20261209b"></script>
   <script>
   (function () {
     const links = Array.from(document.querySelectorAll('.toc a'));
