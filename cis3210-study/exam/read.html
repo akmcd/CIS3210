@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261211a">
+  <link rel="stylesheet" href="assets/style.css?v=20261212a">
 </head>
 <body data-page="read">
   <header id="site-header"></header>
@@ -920,7 +920,7 @@
 <section id="routing">
 <h2>19. Routing algorithms and protocols</h2>
 <p class="source">Routing Protocols (Network Layer: Control Plane) slides · Kurose &amp; Ross 5.1–5.4, 5.6</p>
-<p class="lead">Link state: everyone has the full map and runs Dijkstra. Distance vector: everyone only talks to neighbours and runs Bellman-Ford.</p>
+<p class="lead">Link state: every router has the full map and runs Dijkstra. Distance vector: each router only talks to its neighbours and runs Bellman-Ford. The demos are optional; the bullets cover everything.</p>
 <ul class="notes">
 <li>The graph model:
   <ul>
@@ -933,12 +933,25 @@
   <li><strong>Global</strong>: every router knows the full topology and all costs → <strong>link state</strong>.</li>
   <li><strong>Decentralized</strong>: routers know only their own link costs and exchange estimates with neighbours, iteratively → <strong>distance vector</strong>.</li>
   <li><strong>Dynamic</strong>: routes change quickly, periodically or when costs change. <strong>Static</strong>: routes change slowly.</li>
-  <li>A change can ripple to distant routers in distance vector without anyone gaining the global map.</li>
   </ul></li>
-<li>Dijkstra's link-state algorithm:
+<li>Dijkstra's algorithm, the idea:
   <ul>
-  <li>All nodes have the same map, via link-state broadcast. Each computes least-cost paths from itself to everyone.</li>
-  <li>Notation: <strong>D(v)</strong> = current cost estimate from the source to v · <strong>p(v)</strong> = predecessor on that path · <strong>N′</strong> = nodes whose least cost is final.</li>
+  <li>Goal: the cheapest cost and path from one source to every other router. Every router has the same map (via link-state broadcast) and runs this for itself.</li>
+  <li>Each round, the cheapest unfinished router becomes <em>finished</em>: any other route to it passes a router that already costs as much or more.</li>
+  <li>Then its neighbours check: is "best way to it, plus one link" cheaper than what they have now?</li>
+  <li class="fig-li"><div class="rfig" data-fig="four"></div></li>
+  <li>Example, source a. Start with a's own links: b 1, c 4, d ∞.</li>
+  <li>Finish b (1). Through b: c = 1 + 2 = 3, d = 1 + 5 = 6. Both beat what they had.</li>
+  <li>Finish c (3). Through c: d = 3 + 1 = 4, beating 6.</li>
+  <li>Finish d (4). Paths: a → b, a → b → c, a → b → c → d.</li>
+  </ul></li>
+<li>Notation and the update rule:
+  <ul>
+  <li><strong>N′</strong>: the finished set, routers whose least cost is final. One router joins per round.</li>
+  <li><strong>D(v)</strong>: the cheapest cost from the source to v found so far. It can still drop until v joins N′.</li>
+  <li><strong>p(v)</strong>: v's <strong>predecessor</strong>, the router just <em>before</em> v on that path (last hop in, not first hop out).</li>
+  <li>A cell such as <strong>3,b</strong> is a cost/predecessor pair: D = 3, arriving from b. <strong>∞</strong>: no path found yet.</li>
+  <li>A <strong>blank</strong> cell: that router is already in N′. Its final answer is the last entry above the blank.</li>
   <li>Start: N′ = {u}; D(v) = c(u,v) for neighbours, ∞ otherwise.</li>
   <li>Loop: pick w not in N′ with the smallest D(w); add it to N′.</li>
   <li class="formula">for each neighbour v of w not in N′: D(v) = min( D(v), D(w) + c(w,v) )</li>
@@ -948,6 +961,7 @@
   </ul></li>
 <li>The slide example (source u):
   <ul>
+  <li>Links: u–v 2, u–x 1, u–w 5, v–x 2, v–w 3, x–w 3, x–y 1, w–y 1, w–z 5, y–z 2.</li>
   <li class="table-li"><div class="table-wrap"><table>
   <thead><tr><th>Step</th><th>N′</th><th>v</th><th>w</th><th>x</th><th>y</th><th>z</th></tr></thead>
   <tbody>
@@ -958,23 +972,62 @@
   <tr><td>4</td><td>uxyvw</td><td></td><td></td><td></td><td></td><td>4,y</td></tr>
   <tr><td>5</td><td>uxyvwz</td><td></td><td></td><td></td><td></td><td></td></tr>
   </tbody></table></div></li>
-  <li>Links: u–v 2, u–x 1, u–w 5, v–x 2, v–w 3, x–w 3, x–y 1, w–y 1, w–z 5, y–z 2.</li>
-  <li>Forwarding table at u: v via (u,v); x, y, w, z all via (u,x). Trace predecessors back to find the first hop.</li>
+  <li>Row 1: x (cost 1) joined N′, so its column goes blank. Then v: min(2, 1 + 2) = 2, no change, keeps u · w: min(5, 1 + 3) = 4, now via x · y: min(∞, 1 + 1) = 2, via x.</li>
+  <li>Row 2: v and y tie at 2; the slides pick y. Either order gives the same final costs.</li>
+  <li class="fig-li"><div class="demo" data-demo="dijkstra"></div></li>
+  <li class="fig-li"><details class="rcheck"><summary><b>Check</b> In row 3, v joins N′. Why does w stay at 3,y?</summary><p>Through v, w would cost D(v) + c(v,w) = 2 + 3 = 5. That isn't less than 3, so both the cost and the predecessor stay.</p></details></li>
+  <li class="fig-li"><details class="rcheck"><summary><b>Check</b> From the final values, what is the least-cost path from u to z?</summary><p>Follow predecessors back: p(z) = y, p(y) = x, p(x) = u. Reversed: u → x → y → z, cost 4.</p></details></li>
   </ul></li>
-<li>Bellman-Ford and distance vector:
+<li>From Dijkstra's table to the forwarding table:
   <ul>
-  <li class="formula">Dx(y) = min over neighbours v of { c(x,v) + Dv(y) }</li>
-  <li>The neighbour that gives the minimum is the <strong>next hop</strong>.</li>
-  <li>Example: Du(z) = min{2 + 5, 1 + 3, 5 + 3} = 4, via x.</li>
-  <li>If u's least-cost path goes through v, then d_u(z) = c(u,v) + d_v(z): v is exactly c(u,v) closer to z.</li>
+  <li>They answer different questions. Dijkstra's table stores each destination's <strong>predecessor</strong> (last hop in). The forwarding table stores the <strong>next hop</strong> (first hop out of the source).</li>
+  <li>Path a → b → c → d: from a's point of view, b is the next hop to d, but d's predecessor is c.</li>
+  <li>To find the next hop, trace predecessors back until you reach the source: p(d) = c, p(c) = b, p(b) = a. The router the trail came from just before a (here b) is the next hop.</li>
+  <li>Many destinations can share one next hop: from a, routers b, c and d are all reached through b.</li>
+  <li>Slide example, forwarding table at u: v via (u,v); x, y, w, z all via (u,x). Their paths all start u → x (e.g. z: u → x → y → z).</li>
+  <li class="fig-li"><details class="demo-fold"><summary>Demo: trace predecessors back to the next hop</summary><div class="demo" data-demo="fwdtrace"></div></details></li>
+  </ul></li>
+<li>Distance vector, the idea:
+  <ul>
+  <li>A distance-vector router has no map: only its own link costs, and each neighbour's latest <strong>distance vector</strong> (that neighbour's best-known cost to every destination).</li>
+  <li>Each neighbour built its vector the same way, from its own neighbours' vectors, and sends it out from time to time.</li>
+  <li>To reach z: for each neighbour, add "my link to you" to "your cost to z", then take the smallest.</li>
+  <li>Slide example: via v 2 + 5 = 7 · via x 1 + 3 = 4 · via w 5 + 3 = 8. Best is 4, so x is the next hop.</li>
+  <li>u never learns that the real path is x → y → z. x's number 3 is all it needs.</li>
+  <li class="fig-li"><details class="demo-fold"><summary>Demo: the real network vs what u knows</summary><div class="demo" data-demo="dvview"></div></details></li>
+  </ul></li>
+<li>The Bellman-Ford equation:
+  <ul>
+  <li class="formula">D<sub>x</sub>(y) = min over neighbours v of { c(x,v) + D<sub>v</sub>(y) }</li>
+  <li>D<sub>x</sub>(y): x's least cost to y · c(x,v): x's direct link cost to neighbour v · D<sub>v</sub>(y): v's reported estimate of its cost to y.</li>
+  <li>The neighbour that gives the minimum is the <strong>next hop</strong>. Example: D<sub>u</sub>(z) = min{2 + 5, 1 + 3, 5 + 3} = 4, via x.</li>
+  <li>If u's least-cost path goes through v, then d<sub>u</sub>(z) = c(u,v) + d<sub>v</sub>(z): v is exactly c(u,v) closer to z.</li>
+  </ul></li>
+<li>How distance-vector updates spread:
+  <ul>
   <li>Each node sends its distance vector to its neighbours from time to time; on receiving one, it recomputes with Bellman-Ford.</li>
   <li><strong>Iterative, asynchronous</strong>: triggered by a local cost change or a neighbour's message. <strong>Distributed, self-stopping</strong>: a node notifies neighbours only when its vector changes.</li>
-  <li>Estimates converge to the true least costs.</li>
+  <li>A change can ripple to distant routers without anyone gaining the global map. Estimates converge to the true least costs.</li>
+  <li>Example (textbook Fig. 5.7a, renamed): link A–B drops 4 → 1. B: min(1 + 0, 1 + 5) = 1, changed, so it tells C.</li>
+  <li>C: min(50, 1 + 1) = 2, changed, so it tells B. B: min(1, 1 + 2) = 1, unchanged, so it stays quiet.</li>
+  <li class="fig-li"><details class="demo-fold"><summary>Demo: the link-cost change, one message at a time</summary><div class="demo" data-demo="dvchange"></div></details></li>
+  <li class="fig-li"><details class="rcheck"><summary><b>Check</b> u's link to x rises from 1 to 6. The reports stay v: 5, x: 3, w: 3. What are D<sub>u</sub>(z) and the next hop?</summary><p>Via v 2 + 5 = 7 · via x 6 + 3 = 9 · via w 5 + 3 = 8. D<sub>u</sub>(z) = 7, next hop v.</p></details></li>
+  <li class="fig-li"><details class="rcheck"><summary><b>Check</b> In the A–B example, why does B send nothing at the end?</summary><p>Its recomputed cost to A is still 1, so its vector didn't change. A node only notifies neighbours when its vector changes.</p></details></li>
   </ul></li>
-<li>Loops and the data plane:
+<li>Routing loops: who does what:
   <ul>
-  <li>If B's route to X fails and B now points at A while A still points at B, packets bounce between them until TTL runs out.</li>
-  <li>The loop ends for a packet only when A <strong>installs</strong> a new entry (e.g. via C) before the packet's next lookup. Computing it isn't enough.</li>
+  <li>Scenario: B's route to X fails and B now points at A, while A still points at B. Packets for X bounce between A and B.</li>
+  <li class="table-li"><div class="table-wrap"><table>
+  <thead><tr><th>Mechanism</th><th>Its job</th><th>Fixes the loop?</th></tr></thead>
+  <tbody>
+  <tr><td><strong>TTL</strong></td><td>Each router decrements it; at 0 the packet is discarded. Stops a packet circulating forever.</td><td>No</td></tr>
+  <tr><td><strong>ICMP</strong></td><td>The router that discards it sends TTL expired (11/0) to the source. Reports the problem.</td><td>No</td></tr>
+  <tr><td><strong>Traceroute</strong></td><td>Lists the routers on the path; A, B, A, B … repeating shows a loop. Diagnoses it.</td><td>No</td></tr>
+  <tr><td><strong>Corrected entry</strong></td><td>A or B gets a working route, e.g. A forwards X via C.</td><td>Yes</td></tr>
+  <tr><td><strong>Routing protocol or SDN controller</strong></td><td>Computes the corrected entry and installs it: each router's own routing algorithm (traditional), or a remote controller (SDN).</td><td>Yes, once installed</td></tr>
+  </tbody></table></div></li>
+  <li><strong>Computing vs installing</strong>: a newly computed route moves no packets. Packets follow the forwarding table that's installed.</li>
+  <li>So the loop ends for a packet only when A <strong>installs</strong> the new entry (e.g. via C) before that packet's next lookup at A.</li>
   </ul></li>
 <li>Scaling: autonomous systems:
   <ul>
@@ -993,20 +1046,34 @@
 <li>BGP (Border Gateway Protocol):
   <ul>
   <li>The inter-AS protocol, "the glue that holds the Internet together".</li>
-  <li><strong>eBGP</strong>: learn reachability from neighbouring ASes. <strong>iBGP</strong>: spread it to routers inside the AS.</li>
   <li>A <strong>path-vector</strong> protocol: peers exchange routes over semi-permanent TCP connections.</li>
   <li>Route = <strong>prefix + attributes</strong>: <strong>AS-PATH</strong> (ASes the advertisement passed through) and <strong>NEXT-HOP</strong> (the router at the start of that path).</li>
   <li>Advertising "AS3, X" is a promise to forward traffic toward X.</li>
   <li><strong>Policy-based</strong>: import policy accepts or rejects paths; policy also decides what to advertise. Not just least cost.</li>
-  <li>Inside the AS, OSPF tells each router which interface reaches the gateway, and so which interface reaches X.</li>
   </ul></li>
-<li>ICMP and traceroute:
+<li>How the pieces fit:
+  <ul>
+  <li><strong>Intra-AS vs inter-AS</strong>: routing inside one AS vs between ASes.</li>
+  <li><strong>OSPF vs BGP</strong>: OSPF is an intra-AS protocol (link state). BGP is the inter-AS protocol (path vector, policy).</li>
+  <li><strong>eBGP vs iBGP</strong>: both are BGP. eBGP runs between gateways of different ASes, to learn reachability. iBGP runs inside an AS, to spread it to every internal router. Gateways run both.</li>
+  <li><strong>BGP</strong> decides <em>which gateway</em> leads to an external destination, by reachability and policy. <strong>OSPF</strong> decides <em>how to reach that gateway</em> inside the AS.</li>
+  <li>Slide example: 1c learns AS3, X from 3a and AS2, AS3, X from 2a, picks AS3, X by policy, and tells 1a, 1b, 1d via iBGP. At 1d, OSPF reaches 1c on interface 1, so X's entry is interface 1 too.</li>
+  <li class="fig-li"><details class="demo-fold"><summary>Demo: ASes, gateways, eBGP, iBGP and OSPF on the slide example</summary><div class="demo" data-demo="asroute"></div></details></li>
+  </ul></li>
+<li>ICMP:
   <ul>
   <li><strong>ICMP</strong> (Internet Control Message Protocol): network-level errors and signals, carried <em>inside</em> IP datagrams.</li>
   <li>A message has a type, a code, and the first 8 bytes of the datagram that caused it.</li>
   <li>Key types: 0/0 echo reply · 8/0 echo request (ping) · 3/x destination unreachable (3/3 = port unreachable) · <strong>11/0 TTL expired</strong> · 12/0 bad IP header.</li>
-  <li><strong>Traceroute</strong>: send UDP probes with TTL = 1, 2, 3 …, 3 probes each. The n-th router discards the probe and returns ICMP 11/0, revealing its address; the source records the RTTs.</li>
-  <li>It stops when a probe reaches the destination, which replies ICMP port unreachable (3/3).</li>
+  </ul></li>
+<li>Traceroute:
+  <ul>
+  <li><strong>Sender</strong>: sends UDP probes, 3 per TTL. Each new set gets an initial TTL one higher: 1, 2, 3 …</li>
+  <li><strong>Each router</strong>: decrements the TTL of the packet it receives. Still above 0 → forward.</li>
+  <li>TTL reaches 0 → the router <strong>discards</strong> the probe and returns ICMP <strong>11/0</strong> (TTL expired), revealing its address (possibly its name). The source records the RTT.</li>
+  <li>Routers never raise a TTL or resend an expired probe. Reaching one hop further takes a brand-new probe from the sender.</li>
+  <li><strong>Destination</strong>: the probe arrives on an unused UDP port, so it returns ICMP <strong>3/3</strong> (port unreachable). The source stops.</li>
+  <li class="fig-li"><details class="demo-fold"><summary>Demo: traceroute, one probe and one hop at a time</summary><div class="demo" data-demo="traceroute"></div></details></li>
   </ul></li>
 </ul>
 </section>
@@ -1138,8 +1205,8 @@
     </div>
   </main>
 
-  <script src="assets/common.js?v=20261211a"></script>
-  <script src="assets/demos.js?v=20261211a"></script>
+  <script src="assets/common.js?v=20261212a"></script>
+  <script src="assets/demos.js?v=20261212a"></script>
   <script>
   (function () {
     const links = Array.from(document.querySelectorAll('.toc a'));

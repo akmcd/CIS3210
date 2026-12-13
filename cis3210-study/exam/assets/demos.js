@@ -483,11 +483,494 @@
     reset(); render();
   }
 
-  const DEMOS = { rdt3, util, gbnsr, srwin, tcpRetx, ewma, rwnd };
+  /* =====================================================================
+     19. Routing: shared graph drawing
+     Colour roles, used the same way in every routing demo:
+       accent = selected / chosen · ok = final (in N′, least-cost tree)
+       t3 (amber) = updated this step · t2 (magenta) = ICMP / control messages
+     ===================================================================== */
+  const INF = Infinity;
+  const fmtD = d => (d === INF ? '∞' : String(d));
+  const ek = (a, b) => (a < b ? a + '-' + b : b + '-' + a);
+  /* "Dx(y)" → D with subscript x, in HTML and in SVG text. */
+  const dsubH = s => esc(s).replace(/\bD([A-Za-z])\(/g, 'D<sub>$1</sub>(');
+  const dsubS = s => esc(s).replace(/\bD([A-Za-z])\(/g, 'D<tspan dy="4" font-size="0.78em">$1</tspan><tspan dy="-4">(</tspan>');
+  const txtS = (x, y, s, attrs) => '<text x="' + x + '" y="' + y + '" ' + (attrs || '') + '>' + dsubS(s) + '</text>';
+
+  /* The slide network (Routing Protocols slides 8–23). Columns in the slide order v, w, x, y, z. */
+  const LEC = {
+    pos: { u: [30, 125], v: [110, 60], w: [210, 60], x: [110, 190], y: [210, 190], z: [290, 125] },
+    edges: [['u', 'v', 2], ['u', 'x', 1], ['u', 'w', 5], ['v', 'x', 2], ['v', 'w', 3], ['x', 'w', 3], ['x', 'y', 1], ['w', 'y', 1], ['w', 'z', 5], ['y', 'z', 2]],
+    curve: { 'u-w': [120, -100] }, above: ['v', 'w'], vb: [320, 256, -22],
+    src: 'u', cols: ['v', 'w', 'x', 'y', 'z'], tie: ['x', 'y', 'v', 'w', 'z']
+  };
+  /* Small introductory network. */
+  const FOUR = {
+    pos: { a: [35, 95], b: [150, 35], c: [150, 155], d: [265, 95] },
+    edges: [['a', 'b', 1], ['a', 'c', 4], ['b', 'c', 2], ['c', 'd', 1], ['b', 'd', 5]],
+    curve: {}, above: ['b'], vb: [300, 190, 0],
+    src: 'a', cols: ['b', 'c', 'd'], tie: ['b', 'c', 'd']
+  };
+  function linkCost(G, a, b) {
+    const e = G.edges.find(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+    return e ? e[2] : INF;
+  }
+
+  /* st: { node: {n: 'sel'|'done'|'upd'|'same'|'fade'}, edge: {key: 'tree'|'upd'|'same'|'path'}, tag: {n: [text, role]} } */
+  function drawGraph(G, st, label) {
+    st = st || {};
+    const ES = {
+      tree: 'stroke="var(--ok)" stroke-width="4"', upd: 'stroke="var(--t3)" stroke-width="3.5"',
+      same: 'stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="5 4"', path: 'stroke="var(--accent)" stroke-width="4"'
+    };
+    let b = '';
+    G.edges.forEach(e => {
+      const k = ek(e[0], e[1]), p1 = G.pos[e[0]], p2 = G.pos[e[1]], cv = G.curve[k];
+      const style = (st.edge && ES[st.edge[k]]) || 'stroke="var(--chart-muted)" stroke-width="1.6"';
+      const d = cv ? 'M' + p1 + ' Q' + cv + ' ' + p2 : 'M' + p1 + ' L' + p2;
+      b += '<path d="' + d + '" fill="none" ' + style + ' stroke-linecap="round"/>';
+      const lx = cv ? 0.25 * p1[0] + 0.5 * cv[0] + 0.25 * p2[0] : (p1[0] + p2[0]) / 2;
+      const ly = cv ? 0.25 * p1[1] + 0.5 * cv[1] + 0.25 * p2[1] : (p1[1] + p2[1]) / 2;
+      const s = String(e[2]);
+      b += rect(lx - 5 - 4 * s.length, ly - 9, 10 + 8 * s.length, 18, 'var(--paper-2)') +
+        txt(lx, ly + 5, s, 'text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink-2)"');
+    });
+    const NS = {
+      sel: ['var(--accent)', 'var(--accent)', 'var(--accent-ink)', ''],
+      done: ['var(--ok)', 'var(--ok)', 'var(--paper)', ''],
+      upd: ['var(--paper-2)', 'var(--t3)', 'var(--ink)', ' stroke-width="3.5"'],
+      same: ['var(--paper-2)', 'var(--ink-2)', 'var(--ink)', ' stroke-width="2" stroke-dasharray="4 3"'],
+      fade: ['var(--paper-2)', 'var(--rule)', 'var(--ink-2)', '']
+    };
+    const TC = { done: 'var(--ok)', upd: 'var(--t3)', sel: 'var(--accent)', note: 'var(--ink-2)' };
+    Object.keys(G.pos).forEach(n => {
+      const p = G.pos[n], ns = NS[(st.node || {})[n]] || ['var(--paper-2)', 'var(--chart-muted)', 'var(--ink)', ''];
+      b += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="15" fill="' + ns[0] + '" stroke="' + ns[1] + '"' + (ns[3] || ' stroke-width="2"') + '/>';
+      b += txt(p[0], p[1] + 5, n, 'text-anchor="middle" font-size="15" font-weight="700" fill="' + ns[2] + '"');
+      const tg = (st.tag || {})[n];
+      if (tg) {
+        const up = G.above.indexOf(n) >= 0;
+        b += txtS(p[0], up ? p[1] - 22 : p[1] + 33, tg[0], 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="' + (TC[tg[1]] || 'var(--ink-2)') + '"');
+      }
+    });
+    return '<svg viewBox="0 ' + G.vb[2] + ' ' + G.vb[0] + ' ' + G.vb[1] + '" role="img" aria-label="' + esc(label || 'Network graph') + '" font-family="var(--font)">' + b + '</svg>';
+  }
+
+  /* Every state of Dijkstra's algorithm, as on the slides: init, then select / update per iteration. */
+  function dijkstraStates(G) {
+    const src = G.src, cols = G.cols, D = {}, P = {}, N = [src];
+    cols.forEach(v => { D[v] = linkCost(G, src, v); P[v] = D[v] < INF ? src : null; });
+    const snap = () => { const o = {}; cols.forEach(v => { o[v] = N.indexOf(v) >= 0 ? null : { d: D[v], p: P[v] }; }); return o; };
+    const copy = () => ({ N: N.slice(), D: Object.assign({}, D), P: Object.assign({}, P) });
+    const rows = [{ n: N.join(''), cells: snap(), upd: {} }];
+    const states = [Object.assign(copy(), {
+      kind: 'init', rows: rows.slice(), checked: {},
+      head: 'Step 0, initialization: N′ = {' + src + '}. ' + src + ' only knows its own links, so neighbours get the direct link cost and everyone else gets ∞.',
+      calc: cols.map(v => D[v] < INF ? 'D(' + v + ') = c(' + src + ',' + v + ') = ' + D[v] + ', p(' + v + ') = ' + src : 'D(' + v + ') = ∞: no direct link from ' + src)
+    })];
+    let k = 0;
+    while (N.length < cols.length + 1) {
+      k++;
+      const cand = cols.filter(v => N.indexOf(v) < 0);
+      let best = null;
+      cand.forEach(v => { if (best === null || D[v] < D[best] || (D[v] === D[best] && G.tie.indexOf(v) < G.tie.indexOf(best))) best = v; });
+      const ties = cand.filter(v => v !== best && D[v] === D[best]);
+      N.push(best);
+      states.push(Object.assign(copy(), {
+        kind: 'select', sel: best, rows: rows.slice(), checked: {},
+        head: 'Step ' + k + ', select: among routers not in N′, the smallest cost is D(' + best + ') = ' + D[best] + '. ' + best + ' joins N′, so ' + D[best] + ',' + P[best] + ' is now final.',
+        calc: ['Candidates: ' + cand.map(v => 'D(' + v + ') = ' + fmtD(D[v])).join(' · ')]
+          .concat(ties.length ? ['Tie: ' + ties.map(v => 'D(' + v + ')').join(', ') + ' is also ' + D[best] + '. Ties can be broken either way; the slides pick ' + best + '. The final costs come out the same.'] : [])
+      }));
+      const upd = {}, checked = {}, calc = [];
+      cols.filter(v => N.indexOf(v) < 0).forEach(v => {
+        const cw = linkCost(G, best, v);
+        if (cw === INF) return;
+        const old = D[v], oldP = P[v], nv = D[best] + cw;
+        const sum = 'D(' + v + ') = min(D(' + v + '), D(' + best + ') + c(' + best + ',' + v + ')) = min(' + fmtD(old) + ', ' + D[best] + ' + ' + cw + ')';
+        if (nv < old) {
+          D[v] = nv; P[v] = best; upd[v] = true; checked[v] = 'upd';
+          calc.push(sum + ' = ' + nv + '. ' + (old === INF ? 'First path found: ' + nv + ',' + best + '.' : 'Cheaper: new entry ' + nv + ',' + best + ' (predecessor ' + oldP + ' → ' + best + ').'));
+        } else {
+          checked[v] = 'same';
+          calc.push(sum + ' = ' + old + '. Not cheaper: keep ' + old + ',' + oldP + '.');
+        }
+      });
+      rows.push({ n: N.join(''), cells: snap(), upd: upd });
+      const last = N.length === cols.length + 1;
+      states.push(Object.assign(copy(), {
+        kind: 'update', sel: best, rows: rows.slice(), checked: checked,
+        head: 'Step ' + k + ', update: for each neighbour of ' + best + ' not yet in N′, is "best way to ' + best + ', then one link" cheaper than its current D?' +
+          (last ? ' Every router is now in N′: each column\'s last non-blank entry is its final answer.' : ''),
+        calc: calc.length ? calc : [best + ' has no neighbours outside N′, so nothing changes.']
+      }));
+    }
+    return states;
+  }
+
+  function djTable(G, st) {
+    const cols = G.cols;
+    let h = '<table class="dj"><thead><tr><th>Step</th><th>N′</th>' + cols.map(v => '<th>' + v + '</th>').join('') + '</tr></thead><tbody>';
+    st.rows.forEach((r, i) => {
+      const cur = i === st.rows.length - 1;
+      h += '<tr' + (cur ? ' class="cur"' : '') + '><td>' + i + '</td><td>' + r.n + '</td>';
+      cols.forEach(v => {
+        const c = r.cells[v];
+        if (!c) { h += '<td class="blank" title="' + v + ' is already in N′"></td>'; return; }
+        const cls = (r.upd[v] && cur && st.kind === 'update' ? 'upd' : '') + (cur && st.kind === 'select' && st.sel === v ? ' min' : '');
+        h += '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + (c.d === INF ? '∞' : c.d + ',' + c.p) + '</td>';
+      });
+      h += '</tr>';
+    });
+    return h + '</tbody></table>';
+  }
+
+  /* =====================================================================
+     19. Dijkstra step by step: graph and table side by side
+     ===================================================================== */
+  function dijkstra(root) {
+    const ui = shell(root, 'Dijkstra step by step', 'Each step does one thing: select the cheapest unfinished router, or update its neighbours.');
+    const SETS = { lec: LEC, four: FOUR };
+    let mode = 'lec', s = 0, states = dijkstraStates(LEC);
+    function render() {
+      const G = SETS[mode], st = states[s], node = {}, edge = {}, tag = {};
+      st.N.forEach(n => { node[n] = 'done'; if (n !== G.src) edge[ek(n, st.P[n])] = 'tree'; });
+      if (st.sel) node[st.sel] = 'sel';
+      Object.keys(st.checked).forEach(v => { node[v] = st.checked[v]; edge[ek(st.sel, v)] = st.checked[v]; });
+      G.cols.forEach(v => {
+        const fin = st.N.indexOf(v) >= 0;
+        tag[v] = [st.D[v] === INF ? '∞' : st.D[v] + ',' + st.P[v], fin ? (v === st.sel ? 'sel' : 'done') : st.checked[v] === 'upd' ? 'upd' : 'note'];
+      });
+      tag[G.src] = ['source', 'done'];
+      ui.stage.innerHTML =
+        '<div class="dj-cq"><div class="dj-wrap"><div class="dj-graph">' + drawGraph(G, { node: node, edge: edge, tag: tag }, 'Network graph for Dijkstra from ' + G.src) + '</div>' +
+        '<div class="dj-side"><p class="dj-note">Each cell is <strong>D,p</strong>: cost so far, predecessor. Blank = already in N′.</p><div class="table-wrap">' + djTable(G, st) + '</div></div></div></div>' +
+        '<ul class="dj-calc">' + st.calc.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>' +
+        '<div class="r-legend"><span><i style="background:var(--accent)"></i>selected this step</span><span><i style="background:var(--ok)"></i>in N′ (final) and its path</span>' +
+        '<span><i style="border:3px solid var(--t3)"></i>cost and predecessor updated</span><span><i style="border:2px dashed var(--ink-2)"></i>checked, no change</span></div>';
+      ui.readout.textContent = st.head;
+    }
+    modes(ui.modes, [['lec', 'Slide example (source u)'], ['four', 'Four-router example (source a)']], mode, v => { mode = v; s = 0; states = dijkstraStates(SETS[v]); ctl.stop(); render(); });
+    const ctl = transport(ui.controls, () => { if (s >= states.length - 1) return false; s++; render(); return s < states.length - 1; }, () => { s = 0; render(); }, 2200);
+    render();
+  }
+
+  /* Static four-router graph used to introduce Dijkstra. */
+  function figFour(root) {
+    root.innerHTML = drawGraph(FOUR, { tag: { a: ['source', 'note'] } }, 'Four routers a, b, c, d. Links: a–b 1, a–c 4, b–c 2, c–d 1, b–d 5.');
+  }
+
+  /* =====================================================================
+     19. Predecessor (last hop) vs next hop (first hop)
+     ===================================================================== */
+  function fwdtrace(root) {
+    const ui = shell(root, 'Tracing predecessors back to the next hop', 'Least-cost paths from a in the four-router example: a → b → c → d.');
+    const X = { a: 60, b: 230, c: 400, d: 570 }, Y = 92, P = { b: 'a', c: 'b', d: 'c' }, COST = { b: 1, c: 3, d: 4 };
+    const id = 'ft' + (++uid);
+    let dest = 'd';
+    function render() {
+      let b = arrowDefs(id, 'var(--t3)') + arrowDefs(id + 'a', 'var(--accent)');
+      b += '<line x1="' + X.a + '" x2="' + X.d + '" y1="' + Y + '" y2="' + Y + '" stroke="var(--chart-muted)" stroke-width="2"/>';
+      [['a', 'b', 1], ['b', 'c', 2], ['c', 'd', 1]].forEach(e => {
+        const mx = (X[e[0]] + X[e[1]]) / 2;
+        b += rect(mx - 9, Y - 9, 18, 18, 'var(--paper-2)') + txt(mx, Y + 5, String(e[2]), 'text-anchor="middle" font-weight="700" fill="var(--ink-2)"');
+      });
+      /* backward trail, drawn as arcs above the line */
+      let n = dest, chain = [dest];
+      while (P[n]) {
+        const a = X[n], c = X[P[n]], mx = (a + c) / 2;
+        b += '<path d="M' + (a - 6) + ' ' + (Y - 18) + ' Q' + mx + ' ' + (Y - 70) + ' ' + (c + 6) + ' ' + (Y - 18) + '" fill="none" stroke="var(--t3)" stroke-width="2.5" marker-end="url(#' + id + ')"/>';
+        b += txt(mx, Y - 50, 'p(' + n + ') = ' + P[n], 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="var(--t3)"');
+        n = P[n]; chain.push(n);
+      }
+      const hop = chain[chain.length - 2];
+      b += '<line x1="' + (X.a + 18) + '" x2="' + (X[hop] - 20) + '" y1="' + (Y + 30) + '" y2="' + (Y + 30) + '" stroke="var(--accent)" stroke-width="3" marker-end="url(#' + id + 'a)"/>';
+      b += txt((X.a + X[hop]) / 2, Y + 50, 'next hop: ' + hop, 'text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent)"');
+      Object.keys(X).forEach(k => {
+        const role = k === 'a' ? 'src' : k === hop ? 'hop' : k === dest ? 'dest' : '';
+        const fill = role === 'src' ? 'var(--ok)' : role === 'hop' ? 'var(--accent)' : 'var(--paper-2)';
+        b += '<circle cx="' + X[k] + '" cy="' + Y + '" r="16" fill="' + fill + '" stroke="' + (role === 'dest' ? 'var(--t3)' : role ? fill : 'var(--chart-muted)') + '" stroke-width="' + (role === 'dest' ? 3.5 : 2) + '"/>';
+        b += txt(X[k], Y + 5, k, 'text-anchor="middle" font-size="15" font-weight="700" fill="' + (role === 'src' ? 'var(--paper)' : role === 'hop' ? 'var(--accent-ink)' : 'var(--ink)') + '"');
+      });
+      const rowsD = ['b', 'c', 'd'].map(d => '<tr' + (d === dest ? ' class="cur"' : '') + '><td>' + d + '</td><td>' + COST[d] + ',' + P[d] + '</td></tr>').join('');
+      const rowsF = ['b', 'c', 'd'].map(d => '<tr' + (d === dest ? ' class="cur"' : '') + '><td>' + d + '</td><td>b</td></tr>').join('');
+      ui.stage.innerHTML = svg(640, 160, b, 'Path a to b to c to d with predecessor arrows traced backwards') +
+        '<div class="r-pair r-tables"><div><p class="r-panel-h">Dijkstra result: D, p (p = last hop in)</p><table class="dj"><thead><tr><th>Dest.</th><th>D,p</th></tr></thead><tbody>' + rowsD + '</tbody></table></div>' +
+        '<div><p class="r-panel-h">Forwarding table at a (first hop out)</p><table class="dj"><thead><tr><th>Dest.</th><th>Next hop</th></tr></thead><tbody>' + rowsF + '</tbody></table></div></div>';
+      const trail = chain.slice(0, -1).map(x => 'p(' + x + ') = ' + P[x]).join(', ');
+      ui.readout.textContent = 'Destination ' + dest + ': ' + trail + '. ' +
+        (hop === dest ? 'The predecessor is a itself, so the least-cost path is the direct link and the next hop is ' + dest + '.'
+          : 'The trail reaches a from ' + hop + ', so the first hop out of a is ' + hop + ', even though ' + dest + '\'s predecessor is ' + P[dest] + '.') +
+        ' All three destinations share next hop b.';
+    }
+    modes(ui.modes, [['b', 'Destination b'], ['c', 'Destination c'], ['d', 'Destination d']], dest, v => { dest = v; render(); });
+    render();
+  }
+
+  /* =====================================================================
+     19. Distance vector: what one router actually knows
+     ===================================================================== */
+  function dvview(root) {
+    const ui = shell(root, 'Distance vector from u\'s point of view', 'Left: the real network. Right: everything u actually knows when it computes its cost to z.');
+    const NB = [['v', 45, 2, 5], ['x', 115, 1, 3], ['w', 185, 5, 3]];
+    const ST = [
+      'u knows only its own links: c(u,v) = 2, c(u,x) = 1, c(u,w) = 5. It has no map of the rest of the network.',
+      'Each neighbour sends u its distance vector: its current best costs to every destination. For z: v reports 5, x reports 3, w reports 3.',
+      'Where those numbers come from: each neighbour ran the same calculation with its own neighbours\' reports. x\'s 3, for example, is x → y → z = 1 + 2 in the real network (left).',
+      'u adds its link cost to each report: via v 2 + 5 = 7, via x 1 + 3 = 4, via w 5 + 3 = 8.',
+      'u takes the smallest: Du(z) = 4 with next hop x. The real path is u → x → y → z, but u never learns that. It only needed x\'s number 3.'
+    ];
+    let s = 0;
+    const id = 'dv' + (++uid);
+    function render() {
+      /* left: the real network */
+      const lst = { node: {}, edge: {}, tag: {} };
+      Object.keys(LEC.pos).forEach(n => { lst.node[n] = 'fade'; });
+      if (s >= 1 && s <= 3) ['v', 'x', 'w'].forEach(n => { lst.node[n] = ''; });
+      lst.node.u = ''; lst.node.z = 'done';
+      if (s === 2) { lst.edge[ek('x', 'y')] = 'upd'; lst.edge[ek('y', 'z')] = 'upd'; lst.node.x = 'upd'; lst.node.y = ''; lst.tag.x = ['Dx(z) = 1 + 2 = 3', 'upd']; }
+      if (s === 4) { ['u-x', 'x-y', 'y-z'].forEach(k => { lst.edge[k] = 'path'; }); lst.node.x = 'sel'; lst.node.y = ''; }
+      /* right: u's view */
+      let b = arrowDefs(id, 'var(--t2)');
+      NB.forEach(nb => {
+        const y = nb[1], best = s === 4 && nb[0] === 'x';
+        b += '<line x1="40" y1="115" x2="160" y2="' + y + '" stroke="' + (best ? 'var(--accent)' : 'var(--chart-muted)') + '" stroke-width="' + (best ? 4 : 1.8) + '"/>';
+        const mx = 100, my = (115 + y) / 2;
+        b += rect(mx - 9, my - 9, 18, 18, 'var(--paper-2)') + txt(mx, my + 5, String(nb[2]), 'text-anchor="middle" font-weight="700" fill="var(--ink-2)"');
+        b += '<circle cx="165" cy="' + y + '" r="15" fill="' + (best ? 'var(--accent)' : 'var(--paper-2)') + '" stroke="' + (best ? 'var(--accent)' : 'var(--chart-muted)') + '" stroke-width="2"/>';
+        b += txt(165, y + 5, nb[0], 'text-anchor="middle" font-size="15" font-weight="700" fill="' + (best ? 'var(--accent-ink)' : 'var(--ink)') + '"');
+        if (s >= 1) {
+          const label = s >= 3 ? nb[2] + ' + ' + nb[3] + ' = ' + (nb[2] + nb[3]) : 'D' + nb[0] + '(z) = ' + nb[3];
+          const col = s === 4 ? (best ? 'var(--accent)' : 'var(--ink-2)') : s === 3 ? 'var(--t3)' : 'var(--t2)';
+          b += rect(194, y - 14, 128, 28, 'var(--paper)', 'stroke="' + col + '" stroke-width="' + (best || s === 3 ? 2 : 1.5) + '"');
+          b += txtS(258, y + 5, label, 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="' + col + '"');
+          if (s === 1) b += '<line x1="190" y1="' + (y + 8) + '" x2="62" y2="' + (115 + (y - 115) * 0.12 + 8) + '" stroke="var(--t2)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#' + id + ')" opacity="0.8"/>';
+        }
+      });
+      b += '<circle cx="40" cy="115" r="16" fill="var(--ok)"/>' + txt(40, 120, 'u', 'text-anchor="middle" font-size="15" font-weight="700" fill="var(--paper)"');
+      b += txtS(40, 150, s === 4 ? 'Du(z) = 4' : 'Du(z) = ?', 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="' + (s === 4 ? 'var(--accent)' : 'var(--ink-2)') + '"');
+      if (s === 4) b += txt(40, 168, 'via x', 'text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent)"');
+      ui.stage.innerHTML = '<div class="r-pair"><div><p class="r-panel-h">Actual network (u can\'t see this)</p>' + drawGraph(LEC, lst, 'The real network; only part of it is relevant') +
+        '</div><div><p class="r-panel-h">What u knows</p>' + svg(330, 230, b, 'Router u, its three links and its neighbours\' reports') + '</div></div>';
+      ui.readout.innerHTML = dsubH('Step ' + (s + 1) + ' of ' + ST.length + '. ' + ST[s]);
+    }
+    transport(ui.controls, () => { if (s >= ST.length - 1) return false; s++; render(); return s < ST.length - 1; }, () => { s = 0; render(); }, 2600);
+    render();
+  }
+
+  /* =====================================================================
+     19. Distance vector: a link-cost drop spreading (K&R Fig. 5.7a, x y z renamed A B C)
+     ===================================================================== */
+  function dvchange(root) {
+    const ui = shell(root, 'A link-cost change spreading', 'Destination A. Only the costs to A are shown. B and C know their own links and what the other last reported.');
+    /* ab: c(A,B); cHeard: what C last heard from B; bHeard: what B last heard from C */
+    const ST = [
+      { ab: 4, bHeard: 5, cHeard: 4, DB: 4, nB: 'A', DC: 5, nC: 'B', act: null, msg: null,
+        t: 'Before the change: B reaches A directly for 4. C reaches A for 5 via B (1 + 4), not directly for 50. Nothing is being sent.' },
+      { ab: 1, bHeard: 5, cHeard: 4, DB: 4, nB: 'A', DC: 5, nC: 'B', act: 'link', msg: null,
+        t: 'The A–B link cost drops from 4 to 1. B notices, because it\'s B\'s own link. C has no idea yet.' },
+      { ab: 1, bHeard: 5, cHeard: 4, DB: 1, nB: 'A', DC: 5, nC: 'B', act: 'B', msg: null, chB: true,
+        t: 'B recomputes: direct 1 + 0 = 1, via C 1 + 5 = 6. New DB(A) = 1 (was 4). Its vector changed, so it must tell its neighbours.' },
+      { ab: 1, bHeard: 5, cHeard: 1, DB: 1, nB: 'A', DC: 5, nC: 'B', act: null, msg: ['B', 'C', 'B: to A = 1'],
+        t: 'B sends its new distance vector to its neighbours. C now hears "B can reach A for 1".' },
+      { ab: 1, bHeard: 5, cHeard: 1, DB: 1, nB: 'A', DC: 2, nC: 'B', act: 'C', msg: null, chC: true,
+        t: 'C recomputes: direct 50 + 0 = 50, via B 1 + 1 = 2. New DC(A) = 2 via B (was 5). Changed, so C notifies its neighbours.' },
+      { ab: 1, bHeard: 2, cHeard: 1, DB: 1, nB: 'A', DC: 2, nC: 'B', act: null, msg: ['C', 'B', 'C: to A = 2'],
+        t: 'C sends its new vector. B now hears "C can reach A for 2".' },
+      { ab: 1, bHeard: 2, cHeard: 1, DB: 1, nB: 'A', DC: 2, nC: 'B', act: 'B', msg: null, quiet: true,
+        t: 'B recomputes: direct 1 + 0 = 1, via C 1 + 2 = 3. Still 1, so its vector didn\'t change and it sends nothing. No more messages: the update has finished (self-stopping).' }
+    ];
+    const POS = { A: [55, 125], B: [235, 45], C: [235, 205] };
+    let s = 0;
+    const id = 'dc' + (++uid);
+    function render() {
+      const st = ST[s];
+      let b = arrowDefs(id, 'var(--t2)');
+      const line = (a, c, cost, hl) => {
+        const p = POS[a], q = POS[c], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+        return '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '" stroke="' + (hl ? 'var(--t3)' : 'var(--chart-muted)') + '" stroke-width="' + (hl ? 3.5 : 1.8) + '"/>' +
+          rect(mx - 6 - 4 * cost.length, my - 10, 12 + 8 * cost.length, 20, 'var(--paper-2)') +
+          txt(mx, my + 5, cost, 'text-anchor="middle" font-weight="700" fill="' + (hl ? 'var(--t3)' : 'var(--ink-2)') + '"');
+      };
+      b += line('A', 'B', s === 0 ? '4' : s === 1 ? '4 → 1' : '1', s === 1);
+      b += line('B', 'C', '1', false) + line('A', 'C', '50', false);
+      if (st.msg) {
+        const p = POS[st.msg[0]], q = POS[st.msg[1]], off = 26;
+        b += '<line x1="' + (p[0] + off) + '" y1="' + (p[1] + (q[1] > p[1] ? 20 : -20)) + '" x2="' + (q[0] + off) + '" y2="' + (q[1] + (q[1] > p[1] ? -20 : 20)) + '" stroke="var(--t2)" stroke-width="2.5" marker-end="url(#' + id + ')"/>';
+        b += rect(268, 113, 112, 24, 'var(--paper)', 'stroke="var(--t2)" stroke-width="1.5"') + txt(324, 130, st.msg[2], 'text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--mono)" fill="var(--t2)"');
+      }
+      Object.keys(POS).forEach(n => {
+        const p = POS[n], act = st.act === n;
+        b += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="16" fill="' + (n === 'A' ? 'var(--ok)' : act ? 'var(--accent)' : 'var(--paper-2)') + '" stroke="' + (n === 'A' ? 'var(--ok)' : act ? 'var(--accent)' : 'var(--chart-muted)') + '" stroke-width="2"/>';
+        b += txt(p[0], p[1] + 5, n, 'text-anchor="middle" font-size="15" font-weight="700" fill="' + (n === 'A' ? 'var(--paper)' : act ? 'var(--accent-ink)' : 'var(--ink)') + '"');
+      });
+      b += txt(55, 160, 'destination', 'text-anchor="middle" font-size="12" fill="var(--ink-2)"');
+      b += txtS(235, 18, 'DB(A) = ' + st.DB, 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="' + (st.chB ? 'var(--t3)' : 'var(--ink)') + '"');
+      b += txtS(235, 242, 'DC(A) = ' + st.DC + ' via ' + st.nC, 'text-anchor="middle" font-size="13" font-weight="700" font-family="var(--mono)" fill="' + (st.chC ? 'var(--t3)' : 'var(--ink)') + '"');
+      const card = (who, rows, D, ch, act) => {
+        const best = Math.min(rows[0][2], rows[1][2]), stale = best !== D;
+        return '<div class="dv-card' + (act ? ' act' : '') + '"><p class="r-panel-h">' + who + '\'s calculation</p>' +
+          rows.map(r => '<div class="dv-row' + (!stale && r[2] === D ? ' best' : '') + '"><span>' + dsubH(r[0]) + '</span><code>' + r[1] + '</code></div>').join('') +
+          '<div class="dv-row total"><span>' + dsubH('D' + who + '(A)') + (stale ? ' <em class="dv-stale">not recomputed yet</em>' : '') + '</span><code' + (ch ? ' class="chg"' : '') + '>' + D + '</code></div></div>';
+      };
+      const bDirect = st.ab, bVia = 1 + st.bHeard, cDirect = 50, cVia = 1 + st.cHeard;
+      const side = card('B', [['direct: c(B,A) + 0', st.ab + ' + 0 = ' + bDirect, bDirect], ['via C: c(B,C) + DC(A)', '1 + ' + st.bHeard + ' = ' + bVia, bVia]], st.DB, st.chB, st.act === 'B') +
+        card('C', [['direct: c(C,A) + 0', '50 + 0 = 50', cDirect], ['via B: c(C,B) + DB(A)', '1 + ' + st.cHeard + ' = ' + cVia, cVia]], st.DC, st.chC, st.act === 'C');
+      ui.stage.innerHTML = '<div class="r-pair dv-pair"><div>' + svg(390, 255, b, 'Three routers A, B, C; destination A') + '</div><div class="dv-side">' + side +
+        '<p class="dv-foot">' + dsubH('In B\'s card, DC(A) is the value C last sent to B (and vice versa). It stays as it was until a new vector arrives.') + '</p></div></div>';
+      ui.readout.innerHTML = dsubH('Step ' + (s + 1) + ' of ' + ST.length + '. ' + st.t);
+    }
+    transport(ui.controls, () => { if (s >= ST.length - 1) return false; s++; render(); return s < ST.length - 1; }, () => { s = 0; render(); }, 2600);
+    render();
+  }
+
+  /* =====================================================================
+     19. Autonomous systems: BGP picks the gateway, OSPF reaches it
+     ===================================================================== */
+  function asroute(root) {
+    const ui = shell(root, 'Reaching X from inside AS1', 'Routers grouped into three autonomous systems (Routing Protocols slides 43–51).');
+    const P = {
+      '1a': [70, 165], '1b': [70, 240], '1c': [205, 165], '1d': [205, 240],
+      '2a': [270, 55], '2b': [345, 30], '2d': [345, 82], '2c': [420, 55],
+      '3a': [480, 165], '3b': [585, 165], '3c': [480, 240], '3d': [585, 240]
+    };
+    const INTRA = [['1a', '1b'], ['1a', '1c'], ['1b', '1d'], ['1c', '1d'], ['2a', '2b'], ['2a', '2d'], ['2b', '2c'], ['2d', '2c'], ['3a', '3b'], ['3a', '3c'], ['3b', '3d'], ['3c', '3d']];
+    const EBGP = [['1c', '2a'], ['1c', '3a'], ['2c', '3a']];
+    const ST = [
+      'Three ASes. Grey links are inside an AS: intra-AS routing (OSPF here). Blue links join gateway routers (1c, 2a, 2c, 3a) in different ASes: inter-AS routing, BGP.',
+      'eBGP, between ASes: 3a advertises the path "AS3, X" to 1c. 2a advertises "AS2, AS3, X" (AS2 learned AS3, X at 2c and spread it inside AS2 with iBGP). 1c now knows two paths to X.',
+      'Policy: based on AS1\'s policy, gateway 1c chooses AS3, X. BGP picks routes by reachability and policy, not purely by cost.',
+      'iBGP, inside AS1: 1c tells 1a, 1b and 1d "the path to X goes through 1c". They now know which gateway to aim for, but not how to get there.',
+      'OSPF, inside AS1: at 1d, intra-AS routing says 1c is reached on interface 1. So 1d\'s forwarding table sends X out on interface 1 too. (At 1a, the same reasoning gives interface 2.)'
+    ];
+    let s = 0;
+    const id = 'as' + (++uid);
+    function render() {
+      let b = arrowDefs(id, 'var(--t2)') + arrowDefs(id + 'b', 'var(--accent)');
+      const box = (x, y, w, h, name, low) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="14" fill="var(--paper)" stroke="var(--rule)" stroke-width="1.5"/>' + txt(x + 10, low ? y + h - 9 : y + 18, name, 'font-size="12.5" font-weight="700" fill="var(--ink-2)"');
+      b += box(28, 125, 215, 150, 'AS1') + box(232, 6, 218, 100, 'AS2') + box(442, 125, 180, 150, 'AS3', true);
+      b += '<rect x="640" y="150" width="34" height="30" rx="8" fill="var(--ok)"/>' + txt(657, 170, 'X', 'text-anchor="middle" font-weight="700" fill="var(--paper)"');
+      b += '<line x1="600" y1="165" x2="640" y2="165" stroke="var(--chart-muted)" stroke-width="1.8"/>';
+      const ln = (a, c, stroke, w, dash) => '<line x1="' + P[a][0] + '" y1="' + P[a][1] + '" x2="' + P[c][0] + '" y2="' + P[c][1] + '" stroke="' + stroke + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>';
+      INTRA.forEach(e => { b += ln(e[0], e[1], s === 4 && ek(e[0], e[1]) === ek('1c', '1d') ? 'var(--ok)' : 'var(--chart-muted)', s === 4 && ek(e[0], e[1]) === ek('1c', '1d') ? 4 : 1.8); });
+      EBGP.forEach(e => { const chosen = s >= 2 && ek(e[0], e[1]) === ek('1c', '3a'); b += ln(e[0], e[1], 'var(--accent)', chosen ? 4.5 : 2.5, s >= 2 && !chosen && e[0] === '1c' ? '6 5' : ''); });
+      const ad = (x, y, t, col) => rect(x - 4.2 * t.length - 8, y - 12, 8.4 * t.length + 16, 22, 'var(--paper-2)', 'stroke="' + col + '" stroke-width="1.5"') + txt(x, y + 4, t, 'text-anchor="middle" font-size="12" font-weight="700" font-family="var(--mono)" fill="' + col + '"');
+      if (s === 1) {
+        /* direction of each advertisement: toward 1c */
+        b += '<line x1="400" y1="182" x2="290" y2="182" stroke="var(--accent)" stroke-width="2" marker-end="url(#' + id + 'b)"/>';
+        b += '<line x1="292" y1="82" x2="242" y2="160" stroke="var(--accent)" stroke-width="2" marker-end="url(#' + id + 'b)"/>';
+      }
+      if (s === 1 || s === 2) {
+        b += ad(342, 150, 'AS3, X', 'var(--accent)');
+        b += ad(195, 92, 'AS2, AS3, X', s === 2 ? 'var(--ink-2)' : 'var(--accent)');
+        if (s === 2) b += txt(342, 186, 'chosen by policy', 'text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent)"');
+      }
+      if (s === 3) {
+        [['1a', -12, 0], ['1b', -10, -10], ['1d', 0, -14]].forEach(t => {
+          const a = P['1c'], c = P[t[0]];
+          b += '<path d="M' + (a[0] - 10) + ' ' + (a[1] + 12) + ' Q' + ((a[0] + c[0]) / 2 + t[1]) + ' ' + ((a[1] + c[1]) / 2 + 26 + t[2]) + ' ' + (c[0] + (c[0] < a[0] ? 18 : 0)) + ' ' + (c[1] - (c[1] > a[1] ? 18 : 0)) + '" fill="none" stroke="var(--t2)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#' + id + ')"/>';
+        });
+        b += ad(135, 290, '"X via 1c"', 'var(--t2)');
+      }
+      if (s === 4) {
+        b += txt(225, 205, 'if 1', 'font-size="12" font-weight="700" fill="var(--ok)"');
+        b += rect(30, 280, 212, 46, 'var(--paper-2)', 'stroke="var(--ok)" stroke-width="1.5"');
+        b += txt(40, 299, '1d: dest 1c → interface 1', 'font-size="12.5" font-family="var(--mono)" fill="var(--ink)"');
+        b += txt(40, 318, '1d: dest X  → interface 1', 'font-size="12.5" font-weight="700" font-family="var(--mono)" fill="var(--ok)"');
+      }
+      Object.keys(P).forEach(n => {
+        const gw = ['1c', '2a', '2c', '3a'].indexOf(n) >= 0;
+        const hl = (s >= 1 && s <= 3 && n === '1c') || (s === 4 && n === '1d');
+        b += '<circle cx="' + P[n][0] + '" cy="' + P[n][1] + '" r="15" fill="' + (hl ? 'var(--accent)' : 'var(--paper-2)') + '" stroke="' + (hl ? 'var(--accent)' : gw ? 'var(--accent)' : 'var(--chart-muted)') + '" stroke-width="' + (gw ? 2.5 : 1.8) + '"/>';
+        b += txt(P[n][0], P[n][1] + 4.5, n, 'text-anchor="middle" font-size="12.5" font-weight="700" fill="' + (hl ? 'var(--accent-ink)' : 'var(--ink)') + '"');
+      });
+      ui.stage.innerHTML = svg(680, 335, b, 'Three autonomous systems with gateway routers and destination X beyond AS3');
+      ui.readout.textContent = 'Step ' + (s + 1) + ' of ' + ST.length + '. ' + ST[s];
+    }
+    transport(ui.controls, () => { if (s >= ST.length - 1) return false; s++; render(); return s < ST.length - 1; }, () => { s = 0; render(); }, 2800);
+    render();
+  }
+
+  /* =====================================================================
+     19. Traceroute: sender raises the starting TTL, routers lower it
+     ===================================================================== */
+  function traceroute(root) {
+    const ui = shell(root, 'Traceroute, one probe at a time', 'Three routers between the sender and the destination. Real traceroute sends 3 probes per TTL; one is shown.');
+    const NAMES = ['Sender', 'R1', 'R2', 'R3', 'Dest.'], XS = [50, 195, 340, 485, 630], Y = 70;
+    const steps = [{ k: 'start' }];
+    for (let n = 1; n <= 4; n++) {
+      steps.push({ k: 'send', n: n, at: 0, ttl: n });
+      let ttl = n;
+      for (let h = 1; h <= 4; h++) {
+        if (h === 4) { steps.push({ k: 'dest', n: n, at: 4, ttl: ttl }); steps.push({ k: 'done', n: n, at: 4, ttl: ttl }); break; }
+        const inT = ttl; ttl--;
+        if (ttl === 0) { steps.push({ k: 'expire', n: n, at: h, inT: inT }); steps.push({ k: 'icmp', n: n, at: h, inT: inT }); break; }
+        steps.push({ k: 'fwd', n: n, at: h, inT: inT, ttl: ttl });
+      }
+    }
+    let s = 0;
+    const id = 'tr' + (++uid);
+    function text(st) {
+      const R = NAMES[st.at];
+      switch (st.k) {
+        case 'start': return 'Press Step. The sender will send probes with initial TTL 1, 2, 3 … until the destination answers.';
+        case 'send': return st.n === 1 ? 'The sender sends a UDP probe with initial TTL = 1.'
+          : 'The sender creates a NEW probe with initial TTL = ' + st.n + ', one more than the last. Nobody resends the expired probe.';
+        case 'fwd': return R + ' receives the probe with TTL ' + st.inT + ' and decrements it to ' + st.ttl + '. Still above 0, so it forwards it.';
+        case 'expire': return R + ' receives the probe with TTL ' + st.inT + ' and decrements it to 0. It discards the probe and sends an ICMP TTL-expired message (type 11, code 0) back to the sender.';
+        case 'icmp': return 'The ICMP message reaches the sender. Its source address identifies ' + R + ' as hop ' + st.n + '; the sender records the round-trip time.';
+        case 'dest': return 'The probe reaches the destination with TTL ' + st.ttl + '. Nothing is listening on that UDP port, so the destination replies ICMP port unreachable (type 3, code 3).';
+        default: return 'Port unreachable tells the sender the destination itself answered, so traceroute stops. Route found: R1, R2, R3, destination.';
+      }
+    }
+    function render() {
+      const st = steps[s];
+      let b = arrowDefs(id, 'var(--accent)') + arrowDefs(id + 'm', 'var(--t2)');
+      b += '<line x1="' + XS[0] + '" x2="' + XS[4] + '" y1="' + Y + '" y2="' + Y + '" stroke="var(--chart-muted)" stroke-width="2"/>';
+      if (st.k !== 'start' && st.at > 0) b += '<line x1="' + XS[0] + '" x2="' + (XS[st.at] - 22) + '" y1="' + Y + '" y2="' + Y + '" stroke="var(--accent)" stroke-width="4" marker-end="url(#' + id + ')"/>';
+      NAMES.forEach((nm, i) => {
+        const host = i === 0 || i === 4, here = st.k !== 'start' && st.at === i;
+        const dead = here && (st.k === 'expire' || st.k === 'icmp');
+        const stroke = dead ? 'var(--bad)' : here ? 'var(--accent)' : 'var(--chart-muted)';
+        b += host ? rect(XS[i] - 30, Y - 16, 60, 32, 'var(--paper-2)', 'stroke="' + stroke + '" stroke-width="2.5"')
+          : '<circle cx="' + XS[i] + '" cy="' + Y + '" r="17" fill="var(--paper-2)" stroke="' + stroke + '" stroke-width="2.5"/>';
+        b += txt(XS[i], Y + 5, nm, 'text-anchor="middle" font-size="' + (host ? 12.5 : 13) + '" font-weight="700" fill="var(--ink)"');
+      });
+      if (st.k !== 'start' && st.k !== 'done' && st.k !== 'icmp') {
+        const label = st.k === 'send' ? 'TTL ' + st.ttl : st.k === 'dest' ? 'TTL ' + st.ttl : 'TTL ' + st.inT + ' → ' + (st.k === 'expire' ? 0 : st.ttl);
+        const col = st.k === 'expire' ? 'var(--bad)' : 'var(--accent)', w = 12 + 8 * label.length;
+        b += rect(XS[st.at] - w / 2, Y - 50, w, 24, col) + txt(XS[st.at], Y - 33, label, 'text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--mono)" fill="var(--paper)"');
+        if (st.k === 'expire') b += txt(XS[st.at] + 22, Y - 18, '✕ discarded', 'font-size="12" font-weight="700" fill="var(--bad)"');
+      }
+      if (st.k === 'expire' || st.k === 'icmp' || st.k === 'dest' || st.k === 'done') {
+        const from = XS[st.at], arrived = st.k === 'icmp' || st.k === 'done';
+        const lab = st.k === 'expire' || st.k === 'icmp' ? 'ICMP 11/0 from ' + NAMES[st.at] : 'ICMP 3/3 from destination';
+        b += '<path d="M' + (from - 6) + ' ' + (Y + 22) + ' Q' + ((from + XS[0]) / 2) + ' ' + (Y + 80) + ' ' + (XS[0] + 12) + ' ' + (Y + 22) + '" fill="none" stroke="var(--t2)" stroke-width="' + (arrived ? 3 : 2) + '"' + (arrived ? '' : ' stroke-dasharray="6 4"') + ' marker-end="url(#' + id + 'm)"/>';
+        b += txt((from + XS[0]) / 2, Y + 66, lab, 'text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--t2)"');
+      }
+      const log = steps.slice(1, s + 1).filter(x => x.k === 'icmp' || x.k === 'done')
+        .map(x => '<tr><td>' + x.n + '</td><td>' + (x.k === 'done' ? 'destination' : NAMES[x.at]) + '</td><td>' + (x.k === 'done' ? '3/3 port unreachable → stop' : '11/0 TTL expired') + '</td></tr>').join('');
+      ui.stage.innerHTML = svg(680, 160, b, 'Sender, three routers and destination in a row') +
+        '<p class="r-panel-h">Sender\'s results</p><table class="dj tr-log"><thead><tr><th>Initial TTL</th><th>Reply from</th><th>ICMP</th></tr></thead><tbody>' +
+        (log || '<tr><td colspan="3" class="muted">nothing yet</td></tr>') + '</tbody></table>';
+      ui.readout.textContent = (s ? 'Step ' + s + ' of ' + (steps.length - 1) + '. ' : '') + text(st);
+    }
+    transport(ui.controls, () => { if (s >= steps.length - 1) return false; s++; render(); return s < steps.length - 1; }, () => { s = 0; render(); }, 1700);
+    render();
+  }
+
+  const DEMOS = { rdt3, util, gbnsr, srwin, tcpRetx, ewma, rwnd, dijkstra, fwdtrace, dvview, dvchange, asroute, traceroute };
+  const FIGS = { four: figFour };
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.demo[data-demo]').forEach(el => {
       const f = DEMOS[el.getAttribute('data-demo')];
       if (f) f(el);
     });
+    document.querySelectorAll('.rfig[data-fig]').forEach(el => {
+      const f = FIGS[el.getAttribute('data-fig')];
+      if (f) f(el);
+    });
   });
+  /* Exposed for checking the routing numbers outside the page. */
+  window.StudyRouting = { dijkstraStates: dijkstraStates, LEC: LEC, FOUR: FOUR };
 })();
